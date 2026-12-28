@@ -10,6 +10,45 @@ const GOOGLE_API_KEY = 'AIzaSyCmWYBSHqDSghFQVpcxhpdPgwJAO1eFGkI';
 // URL de Web App do Google Apps Script (Alternativa caso use script de relay)
 const GOOGLE_APPS_SCRIPT_URL = '';
 
+// === Dados de fora (backup e ranking compartilhado) ===
+// Qualquer pessoa pode criar um link de ranking: nada do arquivo entra na página sem passar por aqui
+function escapeHtml(valor) {
+  return String(valor ?? "").replace(/[&<>"'`]/g, c => `&#${c.charCodeAt(0)};`);
+}
+
+// Só endereços de site; "javascript:" e afins viram vazio. Já sai pronto para usar em atributo
+function urlSegura(valor) {
+  try {
+    const url = new URL(String(valor ?? "").trim());
+    return /^https?:$/.test(url.protocol) ? escapeHtml(url.href) : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function corSegura(valor, padrao) {
+  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(valor) ? valor : padrao;
+}
+
+function idSeguro(valor) {
+  return /^\d+$/.test(valor) ? String(valor) : "";
+}
+
+// Garante o tipo de cada campo, para um arquivo malformado não quebrar a planilha
+function normalizarRanking(dados) {
+  const numero = v => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v))) ? null : Number(v);
+  const texto = v => (typeof v === "string" || typeof v === "number") ? String(v) : "";
+  dados.animes = dados.animes.filter(a => a && typeof a === "object");
+  dados.animes.forEach(a => {
+    ["nota_pessoal", "nota_mal", "nota_anilist", "ano", "episodios"].forEach(c => { a[c] = numero(a[c]); });
+    ["titulo", "titulo_english", "formato", "estudio", "status", "temporada_id", "temporada_nome", "cover_url", "url_mal", "url_anilist",
+      "streaming_url", "streaming_nome", "streaming_badge", "streaming_cor"].forEach(c => { a[c] = texto(a[c]); });
+    a.generos = Array.isArray(a.generos) ? a.generos.map(texto).filter(Boolean) : [];
+  });
+  dados.totalObras = numero(dados.totalObras);
+  if (!Array.isArray(dados.temporadas)) dados.temporadas = null;
+}
+
 let tokenClient;
 let accessToken = null;
 
@@ -303,25 +342,35 @@ const ABREV_DIAS = {
 };
 
 function obterMelhorStreaming(anime, configObj) {
-  if (!configObj) configObj = { hierarquia: ["Crunchyroll", "Netflix", "Amazon Prime Video", "HIDIVE", "Bilibili TV", "Hulu", "Disney Plus", "YouTube", "Abema", "OceanVeil", "OceanVeil (Unedited)"], ignorados: [], manualLinks: {} };
+  const defaultStreamings = ["Crunchyroll", "Netflix", "Amazon Prime Video", "HIDIVE", "Bilibili TV", "Hulu", "Disney Plus", "YouTube", "Abema", "OceanVeil", "OceanVeil (Unedited)"];
+  if (!configObj) configObj = { hierarquia: defaultStreamings, ignorados: [], manualLinks: {} };
   
-  const animeIdKey = anime.id_anilist ? `ani_${anime.id_anilist}` : `mal_${anime.id_mal}`;
-  const linkOverride = configObj.manualLinks[animeIdKey];
+  const animeIdKeys = [
+    anime.id_anilist ? `ani_${anime.id_anilist}` : null,
+    anime.id ? `ani_${anime.id}` : null,
+    anime.id_mal ? `mal_${anime.id_mal}` : null,
+    anime.id_chave
+  ].filter(Boolean);
+  let linkOverride = null;
+  if (configObj.manualLinks) {
+    for (const k of animeIdKeys) {
+      if (configObj.manualLinks[k]) {
+        linkOverride = configObj.manualLinks[k];
+        break;
+      }
+    }
+  }
   
   if (linkOverride) {
     if (linkOverride.hide) return null;
-    if (!configObj.ignorados.includes(linkOverride.site)) {
-      if (linkOverride.isManual === false && !configObj.hierarquia.includes(linkOverride.site)) {
-        // Ignora se não tá na hierarquia
-      } else {
-        return { 
-          site: linkOverride.site, 
-          url: linkOverride.url, 
-          isManual: !!linkOverride.isManual,
-          badgeCode: linkOverride.badgeCode,
-          badgeColor: linkOverride.badgeColor
-        };
-      }
+    if (linkOverride.isManual || defaultStreamings.includes(linkOverride.site)) {
+      return { 
+        site: linkOverride.site, 
+        url: linkOverride.url, 
+        isManual: !!linkOverride.isManual,
+        badgeCode: linkOverride.badgeCode,
+        badgeColor: linkOverride.badgeColor
+      };
     }
   }
 
@@ -358,22 +407,22 @@ function criarElementoBadgeStreamingHtml(anime) {
     
     if (bestStream.isManual) {
       if (bestStream.badgeCode) configBadge.code = bestStream.badgeCode;
-      if (bestStream.badgeColor) bgColor = bestStream.badgeColor;
+      bgColor = corSegura(bestStream.badgeColor, bgColor);
       isManual = true;
     }
     
     textColor = getContrastYIQ(bgColor);
     badgeCode = configBadge.code;
     tooltipSite = (globalThis.I18n.t("tooltip_watch_on") || "Assistir no {0}").replace("{0}", bestStream.site) + (isManual ? (globalThis.I18n.t("tooltip_manual_stream") || " (Personalizado/Manual)") : "");
-    clickActionUrl = bestStream.url;
+    clickActionUrl = urlSegura(bestStream.url);
   }
 
   let borderStyle = isManual ? `border: 1px dashed ${textColor === '#fff' ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.4)'}; box-sizing: border-box;` : '';
   const hrefAttr = clickActionUrl ? `href="${clickActionUrl}" target="_blank"` : `href="#" onclick="return false;"`;
 
   return `
-    <a ${hrefAttr} title="${tooltipSite}" class="badge-agenda" style="display: flex; align-items: stretch; border-radius: 4px; overflow: hidden; height: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.3); text-decoration: none;">
-      <div style="background-color: ${bgColor}; color: ${textColor}; font-size: 12px; font-weight: bold; width: 32px; display: flex; align-items: center; justify-content: center; ${borderStyle}">${badgeCode}</div>
+    <a ${hrefAttr} title="${escapeHtml(tooltipSite)}" class="badge-agenda" style="display: flex; align-items: stretch; border-radius: 4px; overflow: hidden; height: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.3); text-decoration: none;">
+      <div style="background-color: ${bgColor}; color: ${textColor}; font-size: 12px; font-weight: bold; width: 32px; display: flex; align-items: center; justify-content: center; ${borderStyle}">${escapeHtml(badgeCode)}</div>
     </a>
   `;
 }
@@ -512,7 +561,7 @@ function prepararSeletorTemporadas(dados) {
         btn.innerHTML = `
           <div style="display: grid; grid-template-columns: 1fr 1fr; width: 100%; align-items: center;">
             <div style="text-align: center; display: flex; justify-content: center; align-items: center;">
-              ${icone}${temp.season}
+              ${icone}${escapeHtml(temp.season)}
             </div>
             <div style="display: flex; justify-content: center; align-items: center;">
               <span slot="suffix">
@@ -528,7 +577,7 @@ function prepararSeletorTemporadas(dados) {
           
           // Atualiza o botão principal
           const [sA, yA] = temp.id.split('_');
-          btnAbrirGaveta.innerHTML = `<sl-icon slot="prefix" name="calendar3"></sl-icon> ${capitalizar(sA)} ${yA} <span slot="suffix" style="display: flex; align-items: center; margin-left: 8px;"><sl-badge variant="neutral" style="font-size: 10px;">${mes}</sl-badge></span>`;
+          btnAbrirGaveta.innerHTML = `<sl-icon slot="prefix" name="calendar3"></sl-icon> ${escapeHtml(capitalizar(sA))} ${escapeHtml(yA)} <span slot="suffix" style="display: flex; align-items: center; margin-left: 8px;"><sl-badge variant="neutral" style="font-size: 10px;">${mes}</sl-badge></span>`;
           btnAbrirGaveta.setAttribute("variant", varianteCor);
           
           // Renderiza a tabela
@@ -554,7 +603,7 @@ function prepararSeletorTemporadas(dados) {
   if(sLowerAtiva === "summer") mesMain = globalThis.I18n.t("month_jul") || "Julho";
   if(sLowerAtiva === "fall") mesMain = globalThis.I18n.t("month_oct") || "Outubro";
   
-  btnAbrirGaveta.innerHTML = `<sl-icon slot="prefix" name="calendar3"></sl-icon> ${capitalizar(sA)} ${yA} <span slot="suffix" style="display: flex; align-items: center; margin-left: 8px;"><sl-badge variant="neutral" style="font-size: 10px;">${mesMain}</sl-badge></span>`;
+  btnAbrirGaveta.innerHTML = `<sl-icon slot="prefix" name="calendar3"></sl-icon> ${escapeHtml(capitalizar(sA))} ${escapeHtml(yA)} <span slot="suffix" style="display: flex; align-items: center; margin-left: 8px;"><sl-badge variant="neutral" style="font-size: 10px;">${mesMain}</sl-badge></span>`;
   
   let varCorGeral = "primary";
   if (sLowerAtiva === "spring") varCorGeral = "success";
@@ -649,9 +698,10 @@ function renderizarCronogramaDaTemporada(temporada, dados) {
           textoBadge = anime.hora_estreia;
         }
         
+        const idDestaque = idSeguro(aId);
         horaHtml = `
           <span class="badge-agenda badge-agenda-wrapper" style="display: inline-flex; margin-right: 8px;">
-            <sl-badge class="badge-dia" variant="neutral" style="cursor:pointer;" onclick="window.toggleAnimeColor(this, '${aId}')">${textoBadge}</sl-badge>
+            <sl-badge class="badge-dia" variant="neutral" style="cursor:pointer;" onclick="window.toggleAnimeColor(this, '${idDestaque}')">${escapeHtml(textoBadge)}</sl-badge>
           </span>
         `;
       }
@@ -659,8 +709,8 @@ function renderizarCronogramaDaTemporada(temporada, dados) {
       let esquerdoHtml = `
         <div style="display: flex; align-items: center; flex: 1; min-width: 0;">
           ${horaHtml}
-          <span data-toggled="${isToggled}" style="font-weight: bold; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ${colorStyle};" title="${titulo}">
-            ${titulo}
+          <span data-toggled="${isToggled}" style="font-weight: bold; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ${colorStyle};" title="${escapeHtml(titulo)}">
+            ${escapeHtml(titulo)}
           </span>
         </div>
       `;
@@ -669,14 +719,14 @@ function renderizarCronogramaDaTemporada(temporada, dados) {
       let botoesHtml = "";
       let estiloAtalho = "display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 4px; background-color: rgba(0,0,0,0.15); box-sizing: border-box;";
       
-      if (anime.id_mal) {
+      if (idSeguro(anime.id_mal)) {
         botoesHtml += `
           <a href="https://myanimelist.net/anime/${anime.id_mal}" target="_blank" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'MAL')}" class="badge-agenda" style="${estiloAtalho}">
             <img src="https://myanimelist.net/favicon.ico" width="14" height="14" style="display:block; border-radius:2px;">
           </a>
         `;
       }
-      if (anime.id_anilist) {
+      if (idSeguro(anime.id_anilist)) {
         botoesHtml += `
           <a href="https://anilist.co/anime/${anime.id_anilist}" target="_blank" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'AniList')}" class="badge-agenda" style="${estiloAtalho}">
             <img src="https://anilist.co/img/icons/favicon-32x32.png" width="14" height="14" style="display:block; border-radius:2px;">
@@ -804,29 +854,29 @@ function renderizarRankingDaTemporada(temporada, dados) {
     const estiloBadgeBase = "display: inline-flex; align-items: center; justify-content: center; padding: 2px 5px; border-radius: 4px; font-size: 11px; font-weight: bold; gap: 4px; min-width: 42px; font-variant-numeric: tabular-nums;";
     
     const badgeMAL = `
-      <a href="${anime.id_mal ? 'https://myanimelist.net/anime/' + anime.id_mal : '#'}" target="_blank" style="${estiloBadgeBase} background-color: #2e51a2; color: #fff; border: 1px solid #1c336b; text-decoration: none; cursor: pointer;" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'MyAnimeList')}">
+      <a href="${idSeguro(anime.id_mal) ? 'https://myanimelist.net/anime/' + anime.id_mal : '#'}" target="_blank" style="${estiloBadgeBase} background-color: #2e51a2; color: #fff; border: 1px solid #1c336b; text-decoration: none; cursor: pointer;" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'MyAnimeList')}">
         <img src="https://myanimelist.net/favicon.ico" width="12" height="12" style="border-radius: 2px;">
         ${notaMAL}
       </a>
     `;
     
     const badgeAL = `
-      <a href="${anime.id_anilist ? 'https://anilist.co/anime/' + anime.id_anilist : '#'}" target="_blank" style="${estiloBadgeBase} background-color: #1a1a24; color: #fff; border: 1px solid #333; text-decoration: none; cursor: pointer;" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'AniList')}">
+      <a href="${idSeguro(anime.id_anilist) ? 'https://anilist.co/anime/' + anime.id_anilist : '#'}" target="_blank" style="${estiloBadgeBase} background-color: #1a1a24; color: #fff; border: 1px solid #333; text-decoration: none; cursor: pointer;" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'AniList')}">
         <img src="https://anilist.co/img/icons/favicon-32x32.png" width="12" height="12" style="border-radius: 2px;">
-        ${notaAL}
+        ${escapeHtml(notaAL)}
       </a>
     `;
     
     const badgeNota = `
       <div style="${estiloBadgeBase} background-color: rgba(255, 193, 7, 0.15); color: #ffc107; border: 1px solid rgba(255,193,7,0.3); min-width: 35px;" title="Sua Nota">
-        <sl-icon name="star-fill"></sl-icon> ${notaSua}
+        <sl-icon name="star-fill"></sl-icon> ${escapeHtml(notaSua)}
       </div>
     `;
     
     rankSlot.innerHTML = `
       <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; padding-right: 10px;">
         <span style="font-weight: 900; font-size: 18px; min-width: 28px; text-align: center; color: ${iconCor};">#${rankNum}</span>
-        <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e8e8e8;" title="${anime.titulo}">${anime.titulo}</span>
+        <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e8e8e8;" title="${escapeHtml(anime.titulo)}">${escapeHtml(anime.titulo)}</span>
       </div>
       <div style="display: flex; align-items: center; gap: 6px;">
         <div class="ranking-external-scores" style="display: flex; gap: 6px;">
@@ -969,11 +1019,11 @@ function renderizarListaEstreias(temporada, dados) {
     if (data === todayStr) {
       header.style.backgroundColor = '#e53e3e'; // Different color for today
       header.style.color = '#fff';
-      header.innerHTML = `<sl-icon name="calendar-date"></sl-icon> ${(globalThis.I18n.t("webapp_today") || "{0} (Hoje)").replace("{0}", data)}`;
+      header.innerHTML = `<sl-icon name="calendar-date"></sl-icon> ${(globalThis.I18n.t("webapp_today") || "{0} (Hoje)").replace("{0}", escapeHtml(data))}`;
     } else {
       header.style.backgroundColor = 'var(--cor-agenda-1, #4c6ef5)';
       header.style.color = 'var(--text-agenda-1, #fff)';
-      header.innerHTML = `<sl-icon name="calendar-event"></sl-icon> ${data}`;
+      header.innerHTML = `<sl-icon name="calendar-event"></sl-icon> ${escapeHtml(data)}`;
     }
     header.style.padding = '10px 15px';
     header.style.fontWeight = 'bold';
@@ -1024,9 +1074,9 @@ function renderizarListaEstreias(temporada, dados) {
       };
       
       item.innerHTML = `
-        <span style="font-weight: bold; color: var(--cor-agenda-1, #4c6ef5); min-width: 45px; font-size: 14px; cursor: pointer;" onclick="window.togglePremiereColor(this, '${aId}')">${horaText}</span>
-        <span data-toggled="${isToggled}" style="flex: 1; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ${colorStyle};" title="${nome}">
-          ${nome}
+        <span style="font-weight: bold; color: var(--cor-agenda-1, #4c6ef5); min-width: 45px; font-size: 14px; cursor: pointer;" onclick="window.togglePremiereColor(this, '${idSeguro(aId)}')">${escapeHtml(horaText)}</span>
+        <span data-toggled="${isToggled}" style="flex: 1; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ${colorStyle};" title="${escapeHtml(nome)}">
+          ${escapeHtml(nome)}
         </span>
       `;
       itemsContainer.appendChild(item);
@@ -1178,6 +1228,7 @@ async function carregarPlanilhaRanking(fileId) {
   }
 
   try {
+    if (!/^[\w-]+$/.test(fileId)) throw new Error("ID de ranking inválido.");
     let jsonBaixado = null;
 
     // 1. Tentar com accessToken se autenticado no Leitor Web
@@ -1309,6 +1360,8 @@ function renderizarPlanilha(dados) {
   const contentEl = document.getElementById("spreadsheetContent");
   const promptEl = document.getElementById("spreadsheetInputPrompt");
 
+  normalizarRanking(dados);
+
   if (loadingEl) loadingEl.style.display = "none";
   if (promptEl) promptEl.style.display = "none";
   if (contentEl) contentEl.style.display = "block";
@@ -1387,7 +1440,7 @@ function renderizarPlanilha(dados) {
       if (meses) {
         opt.innerHTML = `
           <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 12px;">
-            <span style="font-weight: 500;">${t.nome}</span>
+            <span style="font-weight: 500;">${escapeHtml(t.nome)}</span>
             <span class="season-months-pill">${meses}</span>
           </div>
         `;
@@ -1453,7 +1506,7 @@ function atualizarVisualFiltroGeneros() {
       const rotulo = (typeof NOMES_GENEROS_PT !== "undefined" && NOMES_GENEROS_PT[gen]) ? NOMES_GENEROS_PT[gen] : gen;
       const pill = document.createElement("span");
       pill.className = "active-genre-pill";
-      pill.innerHTML = `<span>${rotulo}</span> <sl-icon name="x-circle-fill" style="font-size: 12px;"></sl-icon>`;
+      pill.innerHTML = `<span>${escapeHtml(rotulo)}</span> <sl-icon name="x-circle-fill" style="font-size: 12px;"></sl-icon>`;
       pill.title = `Remover ${rotulo} do filtro`;
       pill.onclick = () => {
         generosFiltroAtivos.delete(gen);
@@ -1726,15 +1779,20 @@ function aplicarFiltrosEOrdenacao() {
       else rankGeralHtml = `<span style="font-weight: 700; color: var(--text-muted);">${obra.rank_ativo}º</span>`;
     }
 
-    const coverImg = obra.cover_url 
+    const capa = urlSegura(obra.cover_url);
+    const urlMal = urlSegura(obra.url_mal);
+    const urlAniList = urlSegura(obra.url_anilist);
+    const urlStreaming = urlSegura(obra.streaming_url);
+
+    const coverImg = capa
       ? `<div style="width: 44px; height: 60px; flex-shrink: 0; position: relative; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">
            <sl-icon name="image" style="color: var(--text-muted); font-size: 18px; position: absolute;"></sl-icon>
-           <img src="${obra.cover_url}" loading="lazy" onerror="if(!this.dataset.step){this.dataset.step='1';if(this.src.includes('/cover/large/')){this.src=this.src.replace('/cover/large/','/cover/medium/');}else if(this.src.includes('/cover/extraLarge/')){this.src=this.src.replace('/cover/extraLarge/','/cover/large/');}else{this.style.display='none';}}else if(this.dataset.step==='1'){this.dataset.step='2';if(this.src.includes('/cover/large/')){this.src=this.src.replace('/cover/large/','/cover/medium/');}else{this.style.display='none';}}else{this.style.display='none';}" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover;">
+           <img src="${capa}" loading="lazy" onerror="if(!this.dataset.step){this.dataset.step='1';if(this.src.includes('/cover/large/')){this.src=this.src.replace('/cover/large/','/cover/medium/');}else if(this.src.includes('/cover/extraLarge/')){this.src=this.src.replace('/cover/extraLarge/','/cover/large/');}else{this.style.display='none';}}else if(this.dataset.step==='1'){this.dataset.step='2';if(this.src.includes('/cover/large/')){this.src=this.src.replace('/cover/large/','/cover/medium/');}else{this.style.display='none';}}else{this.style.display='none';}" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover;">
          </div>`
       : `<div style="width: 44px; height: 60px; background: rgba(255,255,255,0.06); border-radius: 4px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;"><sl-icon name="image" style="color: var(--text-muted);"></sl-icon></div>`;
 
-    const formatoBadge = obra.formato ? `<span style="font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,0.1); color: var(--text-main); text-transform: uppercase;">${obra.formato}</span>` : "";
-    const estudioHtml = obra.estudio ? `<span style="font-size: 11px; color: var(--text-muted);">${obra.estudio}</span>` : "";
+    const formatoBadge = obra.formato ? `<span style="font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,0.1); color: var(--text-main); text-transform: uppercase;">${escapeHtml(obra.formato)}</span>` : "";
+    const estudioHtml = obra.estudio ? `<span style="font-size: 11px; color: var(--text-muted);">${escapeHtml(obra.estudio)}</span>` : "";
 
     let seasonColor = "#3b82f6";
     const tempNomeLower = (obra.temporada_nome || "").toLowerCase();
@@ -1762,13 +1820,13 @@ function aplicarFiltrosEOrdenacao() {
     let malBadge = "";
     if (obra.nota_mal !== null && obra.nota_mal !== undefined) {
       malBadge = `
-        <a href="${obra.url_mal || '#'}" ${obra.url_mal ? 'target="_blank"' : ''} style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 4px; background: #2e51a2; color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: opacity 0.15s, transform 0.15s;" title="Ver no MyAnimeList (Nota: ${obra.nota_mal.toFixed(1)})">
+        <a href="${urlMal || '#'}" ${urlMal ? 'target="_blank"' : ''} style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 4px; background: #2e51a2; color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: opacity 0.15s, transform 0.15s;" title="Ver no MyAnimeList (Nota: ${obra.nota_mal.toFixed(1)})">
           ${malIconSvg}
           <span>${obra.nota_mal.toFixed(1)}</span>
         </a>`;
-    } else if (obra.url_mal) {
+    } else if (urlMal) {
       malBadge = `
-        <a href="${obra.url_mal}" target="_blank" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: rgba(46,81,162,0.4); color: #cbd5e1; font-size: 11px; font-weight: 700;" title="Ver no MyAnimeList">
+        <a href="${urlMal}" target="_blank" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: rgba(46,81,162,0.4); color: #cbd5e1; font-size: 11px; font-weight: 700;" title="Ver no MyAnimeList">
           ${malIconSvg}
           <span style="opacity: 0.6;">-</span>
         </a>`;
@@ -1779,13 +1837,13 @@ function aplicarFiltrosEOrdenacao() {
     let alBadge = "";
     if (obra.nota_anilist !== null && obra.nota_anilist !== undefined) {
       alBadge = `
-        <a href="${obra.url_anilist || '#'}" ${obra.url_anilist ? 'target="_blank"' : ''} style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 4px; background: #02a9ff; color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: opacity 0.15s, transform 0.15s;" title="Ver no AniList (Nota: ${obra.nota_anilist.toFixed(1)})">
+        <a href="${urlAniList || '#'}" ${urlAniList ? 'target="_blank"' : ''} style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 4px; background: #02a9ff; color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: opacity 0.15s, transform 0.15s;" title="Ver no AniList (Nota: ${obra.nota_anilist.toFixed(1)})">
           ${alIconSvg}
           <span>${obra.nota_anilist.toFixed(1)}</span>
         </a>`;
-    } else if (obra.url_anilist) {
+    } else if (urlAniList) {
       alBadge = `
-        <a href="${obra.url_anilist}" target="_blank" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: rgba(2,169,255,0.4); color: #cbd5e1; font-size: 11px; font-weight: 700;" title="Ver no AniList">
+        <a href="${urlAniList}" target="_blank" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: rgba(2,169,255,0.4); color: #cbd5e1; font-size: 11px; font-weight: 700;" title="Ver no AniList">
           ${alIconSvg}
           <span style="opacity: 0.6;">-</span>
         </a>`;
@@ -1798,7 +1856,7 @@ function aplicarFiltrosEOrdenacao() {
       generosHtml = obra.generos.map(g => {
         const rotulo = (typeof NOMES_GENEROS_PT !== "undefined" && NOMES_GENEROS_PT[g]) ? NOMES_GENEROS_PT[g] : g;
         const isActive = generosFiltroAtivos.has(g);
-        return `<span class="tag-genre-chip ${isActive ? 'active' : ''}" data-genre="${g}" title="Clique para alternar filtro por ${rotulo}">${rotulo}</span>`;
+        return `<span class="tag-genre-chip ${isActive ? 'active' : ''}" data-genre="${escapeHtml(g)}" title="Clique para alternar filtro por ${escapeHtml(rotulo)}">${escapeHtml(rotulo)}</span>`;
       }).join("");
     } else {
       generosHtml = `<span style="color: var(--text-muted); font-size: 11px;">-</span>`;
@@ -1808,8 +1866,8 @@ function aplicarFiltrosEOrdenacao() {
     const statusFormatado = formatarStatusAnime(obra.status);
 
     let streamingHtml = `<span style="font-size: 11px; color: var(--text-muted); opacity: 0.4;">-</span>`;
-    if (obra.streaming_url) {
-      const streamCor = obra.streaming_cor || "#2563eb";
+    if (urlStreaming) {
+      const streamCor = corSegura(obra.streaming_cor, "#2563eb");
       const streamNome = obra.streaming_nome || "Streaming";
       const streamBadge = obra.streaming_badge || (obra.streaming_nome ? obra.streaming_nome.substring(0, 2).toUpperCase() : "ST");
       const streamTooltip = obra.streaming_is_manual 
@@ -1826,9 +1884,9 @@ function aplicarFiltrosEOrdenacao() {
       }
 
       streamingHtml = `
-        <a href="${obra.streaming_url}" target="_blank" style="text-decoration: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 4px; background: ${streamCor}; color: ${textColor}; font-size: 11px; font-weight: 800; letter-spacing: 0.3px; box-shadow: 0 1px 4px rgba(0,0,0,0.3); transition: opacity 0.15s, transform 0.15s;" title="${streamTooltip}">
+        <a href="${urlStreaming}" target="_blank" style="text-decoration: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 4px; background: ${streamCor}; color: ${textColor}; font-size: 11px; font-weight: 800; letter-spacing: 0.3px; box-shadow: 0 1px 4px rgba(0,0,0,0.3); transition: opacity 0.15s, transform 0.15s;" title="${escapeHtml(streamTooltip)}">
           <sl-icon name="play-circle-fill" style="font-size: 13px;"></sl-icon>
-          <span>${streamBadge}</span>
+          <span>${escapeHtml(streamBadge)}</span>
         </a>
       `;
     }
@@ -1839,8 +1897,8 @@ function aplicarFiltrosEOrdenacao() {
         <div style="display: flex; gap: 10px; align-items: center;">
           ${coverImg}
           <div style="min-width: 0;">
-            <div style="font-weight: 700; color: var(--text-main); font-size: 13px; line-height: 1.3; margin-bottom: 2px;">${obra.titulo}</div>
-            ${obra.titulo_english && obra.titulo_english !== obra.titulo ? `<div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${obra.titulo_english}</div>` : ''}
+            <div style="font-weight: 700; color: var(--text-main); font-size: 13px; line-height: 1.3; margin-bottom: 2px;">${escapeHtml(obra.titulo)}</div>
+            ${obra.titulo_english && obra.titulo_english !== obra.titulo ? `<div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(obra.titulo_english)}</div>` : ''}
             <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
               ${formatoBadge}
               ${estudioHtml}
@@ -1850,7 +1908,7 @@ function aplicarFiltrosEOrdenacao() {
       </td>
       <td class="spreadsheet-cell">
         <span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: rgba(255,255,255,0.06); border-left: 3px solid ${seasonColor}; color: var(--text-main);">
-          ${obra.temporada_nome || obra.temporada_id}
+          ${escapeHtml(obra.temporada_nome || obra.temporada_id)}
         </span>
         ${rankTempBadge}
       </td>
@@ -1866,7 +1924,7 @@ function aplicarFiltrosEOrdenacao() {
       <td class="spreadsheet-cell">${generosHtml}</td>
       <td class="spreadsheet-cell" style="text-align: center;">
         <div style="font-weight: 600; color: var(--text-main); font-size: 12px;">${epsTexto}</div>
-        ${statusFormatado ? `<div style="font-size: 11px; color: var(--text-muted); font-weight: 500; margin-top: 2px;">${statusFormatado}</div>` : ''}
+        ${statusFormatado ? `<div style="font-size: 11px; color: var(--text-muted); font-weight: 500; margin-top: 2px;">${escapeHtml(statusFormatado)}</div>` : ''}
       </td>
       <td class="spreadsheet-cell" style="text-align: center;">
         ${streamingHtml}

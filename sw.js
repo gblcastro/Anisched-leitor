@@ -1,4 +1,4 @@
-const CACHE_NAME = 'anisched-leitor-v1';
+const CACHE_NAME = 'anisched-leitor-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS_TO_CACHE = [
 ];
 
 self.addEventListener('install', event => {
+  self.skipWaiting(); // a versão nova assume sem esperar fechar as abas
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => {
@@ -19,40 +20,20 @@ self.addEventListener('install', event => {
   );
 });
 
+// Rede primeiro, para o site publicado aparecer sempre atualizado; o cache só serve sem conexão
 self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request)
+    fetch(request)
       .then(response => {
-        // Cache hit - return response
-        if (response) {
-          return response;
+        if (response.ok) {
+          const copia = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, copia));
         }
-
-        // Clone the request because it's a one-time use stream
-        const fetchRequest = event.request.clone();
-
-        return fetch(fetchRequest).then(
-          response => {
-            // Check if we received a valid response
-            if(!response || response.status !== 200 || response.type !== 'basic') {
-              return response;
-            }
-
-            // Clone the response because it's a one-time use stream
-            const responseToCache = response.clone();
-
-            caches.open(CACHE_NAME)
-              .then(cache => {
-                cache.put(event.request, responseToCache);
-              });
-
-            return response;
-          }
-        ).catch(() => {
-          // If fetch fails (e.g. offline) and not in cache, fallback gracefully if needed
-          console.warn('Network request failed and not in cache:', event.request.url);
-        });
+        return response;
       })
+      .catch(async () => (await caches.match(request, { ignoreSearch: true })) || Response.error())
   );
 });
 
@@ -67,6 +48,6 @@ self.addEventListener('activate', event => {
           }
         })
       );
-    })
+    }).then(() => self.clients.claim())
   );
 });

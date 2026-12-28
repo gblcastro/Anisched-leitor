@@ -210,6 +210,11 @@
       }
 
     /* Estilos da Planilha Avançada */
+    /* Larguras fixas: um nome comprido não alarga a tabela nem empurra as outras colunas */
+    #tabelaRankings { table-layout: fixed; min-width: 1000px; }
+    @media (max-width: 768px) { #tabelaRankings { min-width: 1060px; } }
+    #tabelaRankings th { box-sizing: border-box; }
+    #tabelaRankings td { overflow-wrap: anywhere; }
     .spreadsheet-row {
       transition: background 0.15s ease;
       border-bottom: 1px solid var(--border-card, rgba(255, 255, 255, 0.08));
@@ -715,25 +720,25 @@
               <th data-sort="rank_geral" style="padding: 12px 10px; text-align: center; width: 60px; cursor: pointer;">
                 # <span class="sort-icon">▲</span>
               </th>
-              <th data-sort="titulo" style="padding: 12px 14px; cursor: pointer; min-width: 240px;">
+              <th data-sort="titulo" style="padding: 12px 14px; cursor: pointer;">
                 <span data-i18n="spreadsheet_col_anime">Obra</span> <span class="sort-icon"></span>
               </th>
-              <th data-sort="temporada" style="padding: 12px 10px; cursor: pointer; width: 150px;">
+              <th data-sort="temporada" style="padding: 12px 10px; cursor: pointer; width: 120px;">
                 <span data-i18n="spreadsheet_col_season">Temporada</span> <span class="sort-icon"></span>
               </th>
-              <th data-sort="nota_pessoal" style="padding: 12px 10px; text-align: center; cursor: pointer; width: 105px;">
+              <th data-sort="nota_pessoal" style="padding: 12px 10px; text-align: center; cursor: pointer; width: 80px;">
                 <span data-i18n="spreadsheet_col_my_score">Sua Nota</span> <span class="sort-icon"></span>
               </th>
-              <th data-sort="nota_publica" style="padding: 12px 10px; text-align: center; cursor: pointer; width: 140px;">
+              <th data-sort="nota_publica" style="padding: 12px 10px; text-align: center; cursor: pointer; width: 100px;">
                 <span data-i18n="spreadsheet_col_public_scores">Notas Públicas</span> <span class="sort-icon"></span>
               </th>
-              <th style="padding: 12px 10px; min-width: 180px;">
+              <th style="padding: 12px 10px; width: 220px;">
                 <span data-i18n="spreadsheet_col_genres">Gêneros</span>
               </th>
-              <th data-sort="episodios" style="padding: 12px 10px; text-align: center; cursor: pointer; width: 95px;">
+              <th data-sort="episodios" style="padding: 12px 10px; text-align: center; cursor: pointer; width: 105px;">
                 <span data-i18n="spreadsheet_col_status">Status</span> <span class="sort-icon"></span>
               </th>
-              <th style="padding: 12px 14px; text-align: center; width: 130px;">
+              <th style="padding: 12px 10px; text-align: center; width: 115px;">
                 <span data-i18n="spreadsheet_col_streaming">Transmissão</span>
               </th>
             </tr>
