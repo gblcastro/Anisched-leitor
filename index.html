@@ -6,7 +6,7 @@
   <title>AniSched Leitor Mobile</title>
   
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#121212">
+  <meta name="theme-color" content="#2a3137">
   
   <!-- Usando o CDN do Shoelace temporariamente para o esqueleto -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@shoelace-style/shoelace@2.12.0/cdn/themes/light.css" />
@@ -30,185 +30,8 @@
     }
   </script>
 
+  <link rel="stylesheet" href="agenda.css">
   <style>
-    :root {
-      --bg-main: #e2e6eb;
-      --text-main: #333333;
-      --bg-nav: #f0f2f5;
-      --border-color: #dddddd;
-      --bg-card: #f0f2f5;
-      --border-card: #cccccc;
-      --sl-color-primary-500: #10b981;
-      --sl-color-primary-600: #059669;
-      --sl-color-primary-text: #ffffff;
-    }
-    html.sl-theme-dark {
-      --bg-main: #121212;
-      --text-main: #e0e0e0;
-      --bg-nav: #0d0d0d;
-      --border-color: #2a2a2a;
-      --bg-card: #1a2333;
-      --border-card: #2b4570;
-      --sl-color-primary-50: #ecfdf5;
-      --sl-color-primary-100: #d1fae5;
-      --sl-color-primary-200: #a7f3d0;
-      --sl-color-primary-300: #6ee7b7;
-      --sl-color-primary-400: #34d399;
-      --sl-color-primary-500: #10b981;
-      --sl-color-primary-600: #059669;
-      --sl-color-primary-700: #047857;
-      --sl-color-primary-text: #ffffff;
-    }
-    body {
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      margin: 0;
-      padding: 0;
-      background-color: var(--bg-main);
-      color: var(--text-main);
-    }
-    .header {
-      background-color: var(--bg-nav);
-      padding: 15px;
-      text-align: center;
-      border-bottom: 1px solid var(--border-color);
-    }
-
-    /* Navegação em Abas no Cabeçalho (Agenda / Planilha de Rankings) */
-    .nav-tabs-wrapper sl-button::part(base) {
-      font-size: 13px;
-      font-weight: 500;
-      padding: 0 16px;
-      height: 34px;
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    /* Aba Ativa (variant="primary") */
-    .nav-tabs-wrapper sl-button[variant="primary"]::part(base) {
-      background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
-      border: 1px solid rgba(52, 211, 153, 0.5) !important;
-      color: #ffffff !important;
-      box-shadow: 0 2px 10px rgba(16, 185, 129, 0.35) !important;
-      font-weight: 600 !important;
-    }
-    .nav-tabs-wrapper sl-button[variant="primary"]::part(label),
-    .nav-tabs-wrapper sl-button[variant="primary"]::part(prefix) {
-      color: #ffffff !important;
-    }
-    .nav-tabs-wrapper sl-button[variant="primary"] sl-icon,
-    .nav-tabs-wrapper sl-button[variant="primary"] span {
-      color: #ffffff !important;
-      fill: #ffffff !important;
-    }
-
-    /* Aba Inativa (variant="default") - Modo Escuro */
-    html.sl-theme-dark .nav-tabs-wrapper sl-button[variant="default"]::part(base) {
-      background: rgba(255, 255, 255, 0.07) !important;
-      border: 1px solid rgba(255, 255, 255, 0.12) !important;
-      color: #e2e8f0 !important;
-      box-shadow: none !important;
-    }
-    html.sl-theme-dark .nav-tabs-wrapper sl-button[variant="default"]::part(label),
-    html.sl-theme-dark .nav-tabs-wrapper sl-button[variant="default"]::part(prefix) {
-      color: #e2e8f0 !important;
-    }
-    html.sl-theme-dark .nav-tabs-wrapper sl-button[variant="default"] sl-icon {
-      color: #94a3b8 !important;
-      fill: #94a3b8 !important;
-    }
-    html.sl-theme-dark .nav-tabs-wrapper sl-button[variant="default"] span {
-      color: #e2e8f0 !important;
-    }
-
-    /* Aba Inativa (variant="default") - Hover no Modo Escuro */
-    html.sl-theme-dark .nav-tabs-wrapper sl-button[variant="default"]:hover::part(base) {
-      background: rgba(255, 255, 255, 0.14) !important;
-      border-color: rgba(255, 255, 255, 0.25) !important;
-      color: #ffffff !important;
-    }
-    html.sl-theme-dark .nav-tabs-wrapper sl-button[variant="default"]:hover sl-icon,
-    html.sl-theme-dark .nav-tabs-wrapper sl-button[variant="default"]:hover span {
-      color: #ffffff !important;
-      fill: #ffffff !important;
-    }
-
-    /* Aba Inativa (variant="default") - Modo Claro */
-    html:not(.sl-theme-dark) .nav-tabs-wrapper sl-button[variant="default"]::part(base) {
-      background: #ffffff !important;
-      border: 1px solid #cbd5e1 !important;
-      color: #334155 !important;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
-    }
-    html:not(.sl-theme-dark) .nav-tabs-wrapper sl-button[variant="default"]::part(label),
-    html:not(.sl-theme-dark) .nav-tabs-wrapper sl-button[variant="default"]::part(prefix) {
-      color: #334155 !important;
-    }
-    html:not(.sl-theme-dark) .nav-tabs-wrapper sl-button[variant="default"] sl-icon {
-      color: #64748b !important;
-      fill: #64748b !important;
-    }
-    html:not(.sl-theme-dark) .nav-tabs-wrapper sl-button[variant="default"] span {
-      color: #334155 !important;
-    }
-    html:not(.sl-theme-dark) .nav-tabs-wrapper sl-button[variant="default"]:hover::part(base) {
-      background: #f1f5f9 !important;
-      color: #0f172a !important;
-    }
-    html:not(.sl-theme-dark) .nav-tabs-wrapper sl-button[variant="default"]:hover sl-icon,
-    html:not(.sl-theme-dark) .nav-tabs-wrapper sl-button[variant="default"]:hover span {
-      color: #0f172a !important;
-      fill: #0f172a !important;
-    }
-    .container {
-      padding: 20px;
-      max-width: 800px;
-      margin: 0 auto;
-    }
-    .status-box {
-      margin-top: 20px;
-      padding: 15px;
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-card);
-      border-radius: 8px;
-    }
-    pre {
-      background-color: #000;
-      padding: 10px;
-      border-radius: 5px;
-      overflow-x: auto;
-      font-size: 12px;
-      color: #00ff00;
-    }
-  
-    .mobile-only-btn {
-      display: none;
-    }
-    @media (max-width: 768px) {
-      .mobile-only-btn {
-        display: inline-block;
-      }
-      .ranking-external-scores {
-        transition: max-width 0.3s ease, margin 0.3s ease, padding 0.3s ease, transform 0.3s ease 0.3s, opacity 0.3s ease 0.3s;
-        transform-origin: right center;
-        overflow: hidden;
-        max-width: 200px; /* enough width for the two badges */
-        opacity: 1;
-        transform: scaleX(1);
-      }
-      #rankingContainer.hide-external .ranking-external-scores {
-        transition: transform 0.3s ease, opacity 0.3s ease, max-width 0.3s ease 0.3s, margin 0.3s ease 0.3s, padding 0.3s ease 0.3s;
-        transform: scaleX(0);
-        max-width: 0;
-        margin: 0;
-        padding: 0;
-        opacity: 0;
-      }
-    }
-  
-    .bg-cinza {
-        background-color: var(--cor-agenda-cinza, #313338);
-        color: var(--text-agenda-cinza, #e0e0e0);
-      }
-
     /* Estilos da Planilha Avançada */
     /* Larguras fixas: um nome comprido não alarga a tabela nem empurra as outras colunas */
     #tabelaRankings { table-layout: fixed; min-width: 1000px; }
@@ -220,7 +43,7 @@
       border-bottom: 1px solid var(--border-card, rgba(255, 255, 255, 0.08));
     }
     .spreadsheet-row:hover {
-      background: rgba(255, 255, 255, 0.04);
+      background: var(--bg-sutil);
     }
     .spreadsheet-cell {
       padding: 10px 12px;
@@ -231,7 +54,7 @@
       font-size: 11px;
       padding: 2px 7px;
       border-radius: 12px;
-      background: rgba(255, 255, 255, 0.07);
+      background: var(--bg-trilho);
       color: var(--text-main);
       margin: 2px 3px 2px 0;
       cursor: pointer;
@@ -273,16 +96,14 @@
 
     /* Toolbar de Filtros Moderna e Elegante */
     .spreadsheet-toolbar {
-      background: linear-gradient(160deg, rgba(26, 35, 51, 0.95), rgba(18, 23, 35, 0.98));
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
       border-radius: 12px;
       padding: 14px 16px;
       margin-bottom: 16px;
-      box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.35);
-      display: flex;
+            display: flex;
       flex-direction: column;
       gap: 12px;
-      backdrop-filter: blur(10px);
     }
 
     .spreadsheet-filters-row {
@@ -305,8 +126,9 @@
     /* Customização dos componentes Shoelace na toolbar */
     .spreadsheet-toolbar sl-input::part(base),
     .spreadsheet-toolbar sl-select::part(combobox) {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: var(--bg-celula);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
       border-radius: 8px;
       transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
       font-size: 12.5px;
@@ -314,8 +136,8 @@
 
     .spreadsheet-toolbar sl-input::part(base):hover,
     .spreadsheet-toolbar sl-select::part(combobox):hover {
-      background: rgba(255, 255, 255, 0.07);
-      border-color: rgba(255, 255, 255, 0.22);
+      background: var(--bg-celula);
+      border-color: var(--border-forte);
     }
 
     .spreadsheet-toolbar sl-input:focus-within::part(base),
@@ -327,8 +149,8 @@
     /* Destaque quando o filtro está com valor selecionado */
     .spreadsheet-toolbar sl-select.filter-has-value::part(combobox) {
       border-color: rgba(16, 185, 129, 0.6);
-      background: rgba(16, 185, 129, 0.08);
-      color: #34d399;
+      background: var(--accent-suave);
+      color: var(--accent-text);
       font-weight: 600;
     }
 
@@ -337,15 +159,15 @@
       --sl-color-primary-600: rgba(16, 185, 129, 0.25) !important;
       --sl-color-primary-500: #10b981 !important;
       --sl-color-primary-text: #ffffff !important;
-      --sl-color-neutral-0: #34d399 !important;
-      --sl-color-neutral-100: rgba(255, 255, 255, 0.08) !important;
+      --sl-color-neutral-0: var(--accent-text) !important;
+      --sl-color-neutral-100: var(--bg-hover) !important;
       --sl-color-neutral-700: var(--text-main, #e0e0e0) !important;
-      --sl-color-neutral-1000: #ffffff !important;
+      --sl-color-neutral-1000: var(--text-main) !important;
     }
 
     sl-select::part(listbox) {
-      background: #161d2b !important;
-      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      background: var(--bg-nav) !important;
+      border: 1px solid var(--border-forte) !important;
       border-radius: 10px !important;
       box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0,0,0,0.4) !important;
       padding: 6px !important;
@@ -361,11 +183,11 @@
     }
 
     sl-option::part(base):hover {
-      background-color: rgba(255, 255, 255, 0.08) !important;
+      background-color: var(--bg-hover) !important;
     }
 
     sl-option::part(checked-icon) {
-      color: #34d399 !important;
+      color: var(--accent-text) !important;
     }
 
     /* Pílula discreta de meses na temporada */
@@ -383,8 +205,8 @@
     /* Botão Limpar Filtros */
     .btn-clear-filters::part(base) {
       border-radius: 8px;
-      border-color: rgba(255, 255, 255, 0.1);
-      background: rgba(255, 255, 255, 0.03);
+      border-color: var(--border-color);
+      background: var(--bg-celula);
       font-size: 12px;
       transition: all 0.2s ease;
       color: var(--text-muted);
@@ -393,12 +215,12 @@
     .btn-clear-filters:hover::part(base) {
       background: rgba(239, 68, 68, 0.12) !important;
       border-color: rgba(239, 68, 68, 0.4) !important;
-      color: #f87171 !important;
+      color: var(--cor-vermelho) !important;
     }
 
     .btn-clear-filters.visible-active::part(base) {
       border-color: rgba(239, 68, 68, 0.4);
-      color: #fca5a5;
+      color: var(--cor-vermelho);
     }
 
     /* Rodapé da Toolbar */
@@ -409,7 +231,7 @@
       font-size: 12px;
       color: var(--text-muted);
       padding-top: 8px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-top: 1px solid var(--border-color);
     }
 
     .live-status-dot {
@@ -492,105 +314,83 @@
   <script src="theme-web.js"></script>
 </head>
 <body>
-  <div class="header">
-    <div style="display: flex; justify-content: space-between; align-items: center;">
-      <h2 style="margin: 0; color: #4CAF50;"><sl-icon name="display"></sl-icon> <span data-i18n="webapp_title">AniSched Leitor</span></h2>
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <sl-dropdown>
-          <sl-button slot="trigger" variant="text" style="color: var(--text-main); font-size: 1.5rem;">
-            <sl-icon name="translate" label="Language"></sl-icon>
-          </sl-button>
-          <sl-menu>
-            <sl-menu-item id="menu-lang-pt-BR" value="pt-BR" onclick="globalThis.I18n.setLanguage('pt-BR')">Português (BR)</sl-menu-item>
-            <sl-menu-item id="menu-lang-en-US" value="en-US" onclick="globalThis.I18n.setLanguage('en-US')">English (US)</sl-menu-item>
-          </sl-menu>
-        </sl-dropdown>
-        <sl-icon-button id="btnThemeToggle" name="moon" style="font-size: 1.5rem; color: var(--text-main);"></sl-icon-button>
-      </div>
+  <header class="topo">
+    <a class="topo-marca" href="./"><sl-icon name="display"></sl-icon><span data-i18n="webapp_title">AniSched Leitor</span></a>
+    <nav id="abasTopo" class="topo-abas" hidden>
+      <button type="button" id="tabBtnAgenda" class="topo-aba"><sl-icon name="calendar-week"></sl-icon><span data-i18n="nav_agenda">Agenda</span></button>
+      <button type="button" id="tabBtnRankings" class="topo-aba"><sl-icon name="table"></sl-icon><span data-i18n="nav_rankings">Planilha de Rankings</span></button>
+    </nav>
+    <div class="topo-ferramentas">
+      <sl-dropdown placement="bottom-end">
+        <sl-icon-button slot="trigger" name="translate" label="Idioma / Language"></sl-icon-button>
+        <sl-menu>
+          <sl-menu-item id="menu-lang-pt-BR" value="pt-BR" onclick="globalThis.I18n.setLanguage('pt-BR')">Português (BR)</sl-menu-item>
+          <sl-menu-item id="menu-lang-en-US" value="en-US" onclick="globalThis.I18n.setLanguage('en-US')">English (US)</sl-menu-item>
+        </sl-menu>
+      </sl-dropdown>
+      <sl-icon-button id="btnThemeToggle" name="moon"></sl-icon-button>
+      <sl-dropdown id="menuConta" placement="bottom-end" hidden>
+        <sl-icon-button slot="trigger" name="person-circle" data-i18n-label="webapp_account" label="Conta"></sl-icon-button>
+        <sl-menu>
+          <sl-menu-item id="btnSair"><sl-icon slot="prefix" name="box-arrow-right"></sl-icon><span data-i18n="webapp_sign_out">Sair deste navegador</span></sl-menu-item>
+        </sl-menu>
+      </sl-dropdown>
     </div>
+  </header>
 
-    <!-- Navegação em Abas no Cabeçalho -->
-    <div class="nav-tabs-wrapper" style="display: flex; justify-content: center; gap: 10px; margin-top: 14px;">
-      <sl-button id="tabBtnAgenda" size="small" variant="primary" pill>
-        <sl-icon slot="prefix" name="calendar-week"></sl-icon>
-        <span data-i18n="nav_agenda">Agenda</span>
-      </sl-button>
-      <sl-button id="tabBtnRankings" size="small" variant="default" pill>
-        <sl-icon slot="prefix" name="table"></sl-icon>
-        <span data-i18n="nav_rankings">Planilha de Rankings</span>
-      </sl-button>
-    </div>
-  </div>
-
-  <div id="viewAgenda" class="container">
-    <p data-i18n="webapp_connect_google">Conecte-se com a sua conta do Google para visualizar o cronograma sincronizado.</p>
-    
-    <div style="text-align: center; margin-top: 30px;">
+  <!-- ABA 1: AGENDA (só com a conta conectada neste navegador) -->
+  <main id="viewAgenda" class="agenda-pagina" hidden>
+    <section id="entrada" class="entrada">
+      <span class="entrada-icone"><sl-icon name="calendar-week"></sl-icon></span>
+      <h2 data-i18n="webapp_login_title">Sua agenda de animes</h2>
+      <p data-i18n="webapp_connect_google">Conecte-se com a sua conta do Google para visualizar o cronograma sincronizado.</p>
       <sl-button id="btnLogin" variant="primary">
         <sl-icon slot="prefix" name="google"></sl-icon>
         <span data-i18n="webapp_login_google">Entrar com Google</span>
       </sl-button>
-    </div>
+      <p id="lblStatus" role="status"></p>
+    </section>
 
-    <div class="status-box" id="statusBox" style="display: none;">
-      <h3 style="margin-top: 0; color: #4da3ff; display: flex; align-items: center; justify-content: center; gap: 8px;">
-        <sl-icon name="cloud-arrow-down"></sl-icon> Status de Sincronização
-      </h3>
-      <p id="lblStatus" style="margin-bottom: 0;"><span data-i18n="webapp_waiting_login">Aguardando login...</span></p>
-    </div>
-
-    <div id="syncStatusContainer" style="display: none; background-color: var(--bg-card); padding: 10px 15px; border-radius: 8px; margin-top: 20px; border-left: 4px solid #4CAF50;">
-      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-        <div>
-          <strong data-i18n="webapp_synced">Sincronizado:</strong> <span id="lblSyncDate">-</span>
-        </div>
-        <sl-badge id="badgeSyncStatus" variant="success" pill data-i18n="webapp_updated">Atualizado</sl-badge>
+    <div id="agendaConteudo" hidden>
+      <div class="agenda-barra">
+        <button type="button" id="btnAbrirGavetaTemporada" class="botao-barra">
+          <sl-icon name="calendar3"></sl-icon><span id="lblTemporada"></span><sl-icon name="chevron-down"></sl-icon>
+        </button>
+        <div id="sync" class="sync" role="status"><span id="lblSync"></span><button type="button" id="btnReconectar" data-i18n="webapp_update_now" hidden>Atualizar</button></div>
+        <button type="button" id="btnVirar" class="botao-barra"><sl-icon id="iconeVirar" name="trophy"></sl-icon><span id="lblVirar" data-i18n="webapp_ranking">Ranking</span></button>
       </div>
-    </div>
 
-    <div id="seasonSelectorContainer" style="display: none; margin-top: 20px; text-align: center;">
-      <div style="display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; max-width: 450px;">
-        <sl-button id="btnAbrirGavetaTemporada" variant="primary" style="flex: 1;">
-          <sl-icon slot="prefix" name="calendar3"></sl-icon>
-          <span data-i18n="webapp_loading_seasons">Carregando Temporadas...</span>
-        </sl-button>
-        <sl-button id="btnToggleRanking" variant="neutral" style="flex-shrink: 0;" onclick="const bc = document.getElementById('boardContainer'); bc.classList.toggle('flipped'); if(window.innerWidth > 600) { const hasScrollbar = document.documentElement.scrollHeight > window.innerHeight; if(!hasScrollbar) { document.body.style.overflowY = 'hidden'; setTimeout(() => document.body.style.overflowY = '', 600); } }">
-          <sl-icon slot="prefix" name="arrow-repeat"></sl-icon> <span data-i18n="webapp_ranking">Ranking</span>
-        </sl-button>
-      </div>
-    </div>
-
-    <!-- Gaveta (Drawer) para Temporadas -->
-    <sl-drawer id="gavetaTemporada" label="Selecione a Temporada" data-i18n-label="webapp_select_season" placement="start">
-      <div id="containerBotoesTemporada" style="display: flex; flex-direction: column; gap: 8px;">
-        <!-- Botões gerados via JS -->
-      </div>
-      
-    </sl-drawer>
-
-    <div id="boardContainer" class="flip-container" style="display: none; margin-top: 20px;">
-      <div class="flipper">
-        <div class="front" style="align-items: flex-start; padding: 0; background: transparent; display: flex; flex-direction: column; gap: 20px;">
-          <div id="scheduleContainer" style="width: 100%;"></div>
-          <div id="premiereContainer" style="width: 100%;"></div>
-        </div>
-        <div class="back" style="align-items: flex-start; flex-direction: column; justify-content: flex-start; padding: 15px; box-sizing: border-box;">
-          <div style="display: flex; justify-content: center; align-items: center; width: 100%; position: relative; margin-top: 0; margin-bottom: 15px;">
-            <h2 style="margin: 0; text-align: center;" data-i18n="webapp_official_ranking">🏆 Ranking Oficial</h2>
-            <sl-icon-button id="btnToggleRankingScoresMobile" name="eye" class="mobile-only-btn" style="position: absolute; right: 0; font-size: 20px; color: #a4b1cd;"></sl-icon-button>
+      <div id="boardContainer" class="flip-container">
+        <div class="flipper">
+          <div class="front">
+            <section class="painel">
+              <div class="painel-topo"><h3 data-i18n="nav_agenda">Agenda</h3><span id="lblTotalAgenda"></span></div>
+              <div id="scheduleContainer" class="painel-corpo"></div>
+            </section>
+            <section id="premiereContainer" class="painel" hidden>
+              <div class="painel-topo"><h3 data-i18n="webapp_premiere">Estreias</h3></div>
+              <div id="listaEstreias" class="painel-corpo" style="gap: 0;"></div>
+            </section>
           </div>
-          <div id="rankingContainer" style="width: 100%; display: flex; flex-direction: column; gap: 6px;"></div>
+          <section class="back painel">
+            <div class="painel-topo"><h3 data-i18n="webapp_season_ranking">Ranking da temporada</h3></div>
+            <div id="rankingContainer" class="painel-corpo"></div>
+          </section>
         </div>
       </div>
     </div>
-  </div>
+
+    <sl-drawer id="gavetaTemporada" label="Selecione a Temporada" data-i18n-label="webapp_select_season" placement="start">
+      <div id="containerBotoesTemporada"></div>
+    </sl-drawer>
+  </main>
 
   <!-- ABA 2: PLANILHA DE RANKINGS (EXCEL-LIKE) -->
   <div id="viewRankings" style="display: none; padding: 20px 15px; max-width: 1300px; margin: 0 auto; box-sizing: border-box;">
     <!-- Header da Planilha -->
     <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
       <div>
-        <h2 style="margin: 0; color: #4CAF50; display: flex; align-items: center; gap: 8px;">
+        <h2 style="margin: 0; color: var(--accent-text); display: flex; align-items: center; gap: 8px;">
           <sl-icon name="table"></sl-icon> <span data-i18n="spreadsheet_title">Planilha de Rankings</span>
         </h2>
         <p style="margin: 4px 0 0 0; font-size: 13px; color: var(--text-muted, #888);" data-i18n="spreadsheet_subtitle">
@@ -716,7 +516,7 @@
       <div class="spreadsheet-table-wrapper" style="overflow-x: auto; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.15);">
         <table id="tabelaRankings" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
           <thead>
-            <tr style="background: rgba(0, 0, 0, 0.25); border-bottom: 2px solid var(--border-card); user-select: none;">
+            <tr style="background: var(--bg-celula); border-bottom: 2px solid var(--border-card); user-select: none;">
               <th data-sort="rank_geral" style="padding: 12px 10px; text-align: center; width: 60px; cursor: pointer;">
                 # <span class="sort-icon">▲</span>
               </th>
@@ -755,151 +555,6 @@
     </div>
   </div>
 
-  <style>
-    /* Estilos copiados do Dashboard Original */
-    .linha-dia {
-      display: flex;
-      border-bottom: 1px solid #000;
-      min-height: 28px;
-    }
-    
-    .celula-dia {
-      width: 80px;
-      min-width: 80px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: bold;
-      border-right: 1px solid #000;
-      font-size: 11px;
-      filter: brightness(0.85);
-    }
-    
-    .container-slots {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-    
-    .slot-anime {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 3px 8px;
-      font-weight: 500;
-      min-width: 0;
-      background-color: transparent;
-    }
-    
-    .slot-anime:not(:last-child) {
-      border-bottom: 1px solid #000;
-    }
-
-    /* Flip Card Animado (Usando CSS Grid para altura flexível) */
-    .flip-container {
-      perspective: 1000px;
-      width: 100%;
-      max-width: 100%;
-      min-width: 0;
-    }
-    .flipper {
-      display: grid;
-      transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
-      transform-style: preserve-3d;
-      width: 100%;
-      min-width: 0;
-    }
-    .flip-container.flipped .flipper {
-      transform: rotateY(180deg);
-    }
-    .front, .back {
-      grid-area: 1 / 1;
-      -webkit-backface-visibility: hidden;
-      backface-visibility: hidden;
-      width: 100%;
-      min-width: 0;
-      max-width: 100%;
-      box-sizing: border-box;
-      display: flex;
-    }
-    .front {
-      transform: rotateY(0deg);
-      z-index: 2;
-    }
-    .back {
-      transform: rotateY(180deg);
-      background-color: var(--bg-card, #1a1b26);
-      border: 1px solid var(--border-card, #2d2e3d);
-      border-radius: 8px;
-      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
-    }
-
-    .badge-agenda {
-      transition: filter 0.2s;
-      flex-shrink: 0;
-    }
-    .badge-agenda:hover {
-      filter: brightness(1.2);
-    }
-
-    .bg-azul { 
-      background-color: var(--cor-agenda-1, #242424); 
-      color: var(--text-agenda-1, #fff);
-    }
-    .bg-verde { 
-      background-color: var(--cor-agenda-2, #2d2d2d); 
-      color: var(--text-agenda-2, #fff);
-    }
-    
-    sl-badge::part(base) {
-      font-weight: 500;
-    }
-    
-    sl-badge.badge-dia::part(base) {
-      width: 48px;
-      display: flex;
-      justify-content: center;
-      padding-left: 4px;
-      padding-right: 4px;
-      border: 1px solid #000 !important;
-    }
-    
-    #scheduleContainer {
-      margin-top: 20px; 
-      background-color: transparent; 
-      color: #000; 
-      border-radius: 8px; 
-      overflow: hidden; 
-      font-family: Arial, sans-serif;
-    }
-
-    @media (max-width: 600px) {
-      .linha-dia {
-        flex-direction: column;
-        border: 1px solid #000;
-        border-radius: 8px;
-        overflow: hidden;
-        margin-bottom: 10px;
-        border-bottom: none;
-      }
-      .celula-dia {
-        width: 100%;
-        min-height: 25px;
-        border-right: none;
-        border-bottom: 1px solid #000;
-        padding: 4px 0;
-      }
-      .slot-anime {
-        gap: 8px;
-        padding: 8px 10px;
-      }
-      #scheduleContainer {
-        background-color: transparent;
-      }
-    }
-  </style>
 
   <script src="i18n-web.js"></script>
   <script src="app.js"></script>

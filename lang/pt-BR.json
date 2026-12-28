@@ -324,5 +324,22 @@
   "spreadsheet_no_data": "Nenhum anime encontrado com os filtros selecionados.",
   "spreadsheet_loading": "Carregando planilha de rankings do Google Drive...",
   "spreadsheet_prompt_id": "Nenhum ID de ranking fornecido na URL. Abra o link gerado pela extensão ou insira o ID abaixo:",
-  "btn_load": "Carregar"
+  "btn_load": "Carregar",
+  "webapp_login_title": "Sua agenda de animes",
+  "webapp_account": "Conta",
+  "webapp_sign_out": "Sair deste navegador",
+  "webapp_update_now": "Atualizar",
+  "webapp_synced_at": "Backup de {0}",
+  "webapp_downloading": "Baixando atualização...",
+  "webapp_offline": "Sem conexão com o Drive. Backup de {0}",
+  "webapp_no_backup_yet": "Esta conta ainda não tem backup. Faça o primeiro pela extensão, no computador.",
+  "webapp_google_blocked": "O login do Google não carregou. Desative o bloqueador de anúncios nesta página e recarregue.",
+  "webapp_season_ranking": "Ranking da temporada",
+  "webapp_no_ranking": "Nenhum ranking definido para esta temporada.",
+  "webapp_today_short": "Hoje",
+  "webapp_highlight": "Destacar este anime",
+  "webapp_released_total": "Lançados / total",
+  "webapp_anime_count": "{0} animes",
+  "webapp_no_license": "Sem streaming oficial",
+  "season_now": "Atual"
 }

@@ -1,0 +1,399 @@
+/* AniSched Leitor - cores do site, cabeçalho e agenda. As cores são as mesmas do theme.css da extensão (temas claro e escuro) */
+:root {
+  color-scheme: light;
+  --bg-main: #e4e8eb;
+  --bg-nav: #f5f7f8;
+  --bg-coluna: #f5f7f8;
+  --bg-celula: #ffffff;
+  --bg-hover: #e6ebee;
+  --bg-sutil: rgba(20, 40, 50, 0.05);
+  --bg-trilho: rgba(20, 40, 50, 0.09);
+  --border-color: #d0d7dc;
+  --border-forte: #98a4ac;
+  --border-tabela: #d0d7dc;
+  --text-main: #1f282e;
+  --text-muted: #4a565e;
+  --accent: #1f7552;
+  --accent-text: #14603f;
+  --accent-suave: #d0e8dc;
+  --on-accent: #f4faf7;
+  --cor-vermelho: #a82a32;
+  --cor-amarelo: #754d00;
+  --bg-perigo: #f8dfe0;
+  --bg-alerta: #f8edd0;
+  --ep-completo: #3f70b3;
+  --cor-agenda-1: #9cc2e5;
+  --cor-agenda-2: #c6e0b4;
+  --cor-agenda-cinza: #d9dfe3;
+  --text-agenda-cinza: #2f3a42;
+  --rank-cor-9: #1f9a68;
+  --rank-cor-8: #9dc04a;
+  --rank-cor-7: #e2b13c;
+  --rank-cor-6: #df8346;
+  --rank-cor-baixa: #d35d6c;
+  --rank-num-1: #754d00;
+  --rank-num-2: #4a565e;
+  --rank-num-3: #7d4216;
+  --bg-card: var(--bg-coluna);
+  --border-card: var(--border-color);
+  --sl-color-primary-500: #2a9d6e;
+  --sl-color-primary-600: #1f7552;
+  --sl-color-primary-700: #166747;
+}
+html.sl-theme-dark {
+  color-scheme: dark;
+  --bg-main: #20262b;
+  --bg-nav: #2a3137;
+  --bg-coluna: #2a3137;
+  --bg-celula: #343c43;
+  --bg-hover: #3f4850;
+  --bg-sutil: rgba(255, 255, 255, 0.06);
+  --bg-trilho: rgba(255, 255, 255, 0.12);
+  --border-color: #444e57;
+  --border-forte: #65717b;
+  --border-tabela: #444e57;
+  --text-main: #e3e8eb;
+  --text-muted: #b3bec6;
+  --accent: #5cbd90;
+  --accent-text: #7dd3a9;
+  --accent-suave: #2c4a40;
+  --on-accent: #0c2118;
+  --cor-vermelho: #ffa3a7;
+  --cor-amarelo: #f0c56c;
+  --bg-perigo: #4c3236;
+  --bg-alerta: #453b26;
+  --cor-agenda-cinza: #4a535b;
+  --text-agenda-cinza: #e0e0e0;
+  --rank-num-1: #f2c14e;
+  --rank-num-2: #c3ccd3;
+  --rank-num-3: #d99a66;
+  --sl-color-primary-500: #70cba1;
+  --sl-color-primary-600: #5cbd90;
+  --sl-color-primary-700: #74d6a6;
+}
+
+html { overflow-y: scroll; } /* a barra de rolagem não faz o topo andar ao trocar de aba */
+html .sl-scroll-lock { padding-right: 0 !important; } /* nem o fundo ao abrir as temporadas */
+body {
+  margin: 0;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+[hidden] { display: none !important; }
+:is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Cabeçalho ---------- */
+.topo {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 56px;
+  padding: 6px 20px;
+  box-sizing: border-box;
+  background: var(--bg-nav);
+  border-bottom: 1px solid var(--border-color);
+}
+.topo-marca {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-self: start;
+  color: var(--accent-text);
+  font-size: 18px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.topo-marca sl-icon { font-size: 21px; }
+.topo-abas {
+  display: flex;
+  gap: 4px;
+  grid-column: 2;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--bg-trilho);
+}
+.topo-aba {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.topo-aba:hover { background: var(--bg-sutil); }
+.topo-aba.ativa { background: var(--accent); color: var(--on-accent); }
+.topo-ferramentas { display: flex; align-items: center; grid-column: 3; justify-self: end; }
+.topo-ferramentas sl-icon-button { font-size: 18px; }
+.topo-ferramentas sl-icon-button::part(base) { color: var(--text-main); }
+
+/* ---------- Entrada (sem conta conectada) ---------- */
+.agenda-pagina { max-width: 1240px; margin: 0 auto; padding: 16px 20px 40px; box-sizing: border-box; }
+.entrada {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+  margin: 9vh auto 0;
+  padding: 34px 28px;
+  box-sizing: border-box;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-coluna);
+  text-align: center;
+}
+.entrada-icone { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent-suave); color: var(--accent-text); font-size: 26px; }
+.entrada h2 { margin: 4px 0 0; font-size: 19px; }
+.entrada p { margin: 0 0 8px; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+.entrada #lblStatus { margin: 4px 0 0; color: var(--text-main); }
+
+/* ---------- Barra da agenda ---------- */
+.agenda-barra { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.botao-barra {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-coluna);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.botao-barra:hover { background: var(--bg-hover); border-color: var(--border-forte); }
+.botao-barra .temporada-mes { color: var(--text-muted); font-weight: 500; }
+#btnVirar { min-width: 112px; }
+.sync { display: flex; align-items: center; gap: 7px; margin-left: auto; color: var(--text-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sync::before { content: ""; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--rank-cor-9); }
+.sync[data-estado="verificando"]::before { background: var(--rank-cor-7); animation: sync-pulsa 1.2s ease-in-out infinite; }
+.sync:is([data-estado="expirada"], [data-estado="erro"])::before { background: var(--rank-cor-6); }
+.sync button { padding: 5px 10px; border: 0; border-radius: 6px; background: var(--accent-suave); color: var(--accent-text); font: inherit; font-weight: 650; cursor: pointer; }
+@keyframes sync-pulsa { 50% { opacity: 0.35; } }
+
+/* ---------- Temporadas (gaveta) ---------- */
+#gavetaTemporada { --size: min(340px, 88vw); }
+#gavetaTemporada::part(panel) { background: var(--bg-nav); color: var(--text-main); }
+.temporada-grupo { margin-bottom: 20px; }
+.temporada-ano { margin-bottom: 8px; color: var(--text-muted); font-size: 13px; font-weight: 650; }
+.temporada-opcao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-celula);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.temporada-opcao:hover { background: var(--bg-hover); border-color: var(--border-forte); }
+.temporada-opcao.ativa { background: var(--accent-suave); border-color: var(--accent); }
+.temporada-nome { font-weight: 600; }
+.temporada-opcao .temporada-mes { margin-left: auto; color: var(--text-muted); font-size: 13px; }
+.selo-hoje { padding: 1px 7px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 650; }
+
+/* ---------- Virada entre agenda e ranking ---------- */
+.flip-container { perspective: 1600px; overflow-x: clip; }
+.flipper { position: relative; transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1); transform-style: preserve-3d; }
+.flip-container.flipped .flipper { transform: rotateY(180deg); }
+.front, .back { width: 100%; box-sizing: border-box; -webkit-backface-visibility: hidden; backface-visibility: hidden; transition: visibility 0s; }
+.back { transform: rotateY(180deg); }
+/* O lado escondido não ocupa altura nem recebe foco */
+.flip-container:not(.flipped) .back,
+.flip-container.flipped .front {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-height: 100%;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s 0.6s;
+}
+.front { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.front:not(:has(#premiereContainer:not([hidden]))) { grid-template-columns: minmax(0, 1fr); }
+
+.painel { min-width: 0; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-coluna); }
+.painel-topo { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-bottom: 1px solid var(--border-color); }
+.painel-topo h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.painel-topo span { color: var(--text-muted); font-size: 13px; }
+.painel-corpo { display: flex; flex-direction: column; gap: 6px; padding: 12px; }
+.painel-vazio { margin: 24px 12px; color: var(--text-muted); font-size: 14px; text-align: center; }
+
+/* ---------- Dias e animes ---------- */
+.linha-dia { display: flex; min-height: 34px; border: 1px solid var(--border-tabela); border-radius: 8px; overflow: hidden; }
+.linha-dia.linha-extra { margin-top: 10px; }
+.linha-dia.linha-hoje { margin: 4px 0; border-color: var(--bg-coluna); box-shadow: 0 0 0 1px var(--bg-coluna), 0 0 0 4px var(--accent); }
+/* As cores escolhidas na extensão valem como são; data-linha-* diz se cada uma é clara ou escura */
+.bg-azul { --cor-dia: var(--cor-agenda-1); --texto-dia: var(--text-agenda-1, #111); }
+.bg-verde { --cor-dia: var(--cor-agenda-2); --texto-dia: var(--text-agenda-2, #111); }
+.bg-cinza { --cor-dia: var(--cor-agenda-cinza); --texto-dia: var(--text-agenda-cinza); }
+.celula-dia {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 84px;
+  flex-shrink: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  background: linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12)) var(--cor-dia);
+  color: var(--texto-dia);
+  box-shadow: inset -1px 0 rgba(0, 0, 0, 0.18);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: center;
+}
+.container-slots { display: flex; flex: 1; flex-direction: column; min-width: 0; background: var(--cor-dia); color: var(--text-main); }
+html:not(.sl-theme-dark) .container-slots,
+html[data-linha-1="clara"] .container-slots.bg-azul,
+html[data-linha-2="clara"] .container-slots.bg-verde,
+html[data-linha-cinza="clara"] .container-slots.bg-cinza {
+  --text-main: #111;
+  --text-muted: #242c30;
+  --border-tabela: rgba(20, 40, 50, 0.2);
+  --bg-trilho: rgba(255, 255, 255, 0.38);
+  --bg-sutil: rgba(255, 255, 255, 0.2);
+  --bg-perigo: #f0d0ce;
+  --cor-vermelho: #850f18;
+  --accent: #1b6a4a;
+}
+html.sl-theme-dark .container-slots,
+html[data-linha-1="escura"] .container-slots.bg-azul,
+html[data-linha-2="escura"] .container-slots.bg-verde,
+html[data-linha-cinza="escura"] .container-slots.bg-cinza {
+  --text-main: #fff;
+  --text-muted: #e4eaed;
+  --border-tabela: rgba(255, 255, 255, 0.18);
+  --bg-trilho: rgba(0, 0, 0, 0.3);
+  --bg-sutil: rgba(0, 0, 0, 0.14);
+  --bg-perigo: #4c3236;
+  --cor-vermelho: #ffc4c7;
+  --accent: #5cbd90;
+}
+.slot-anime {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 3px 8px 3px 10px;
+  box-sizing: border-box;
+  font-size: 13.5px;
+  transition: background-color 0.12s ease;
+}
+.slot-anime:not(:last-child) { border-bottom: 1px solid var(--border-tabela); }
+.slot-anime:hover { background: var(--bg-sutil); }
+.anime-titulo { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; transition: color 0.15s ease; }
+.destacado .anime-titulo { color: var(--cor-vermelho); font-weight: 700; }
+.anime-hora {
+  flex-shrink: 0;
+  width: 50px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-trilho);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.anime-hora:hover { filter: brightness(1.12); }
+.anime-hora:empty { visibility: hidden; }
+.anime-status { flex-shrink: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--cor-status, #6b7280); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 18%, transparent); }
+.atalhos-rastreador { display: inline-flex; justify-content: flex-end; gap: 2px; width: 50px; flex-shrink: 0; }
+.link-rastreador { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 5px; }
+.link-rastreador:hover { background: var(--bg-trilho); }
+.link-rastreador img { width: 16px; height: 16px; border-radius: 3px; }
+.anime-eps { display: inline-flex; width: 76px; height: 24px; flex-shrink: 0; overflow: hidden; border-radius: 5px; background: var(--bg-trilho); font-size: 12px; font-variant-numeric: tabular-nums; }
+.anime-eps span { display: grid; flex: 1; place-items: center; }
+.anime-eps .vistos { flex: 0 0 30px; background: var(--bg-trilho); font-weight: 700; }
+.anime-eps .vistos.atrasado { background: var(--bg-perigo); color: var(--cor-vermelho); }
+.anime-eps.completo .lancados { background: var(--ep-completo); color: #fff; font-weight: 700; }
+.anime-stream { display: grid; place-items: center; width: 36px; height: 24px; flex-shrink: 0; border-radius: 5px; background: var(--stream-cor, var(--bg-trilho)); color: var(--stream-texto, var(--text-main)); font-size: 11.5px; font-weight: 700; text-decoration: none; }
+a.anime-stream:hover { filter: brightness(1.12); }
+.anime-stream.manual { outline: 1px dashed currentColor; outline-offset: -3px; }
+
+/* ---------- Estreias ---------- */
+.estreia-dia:not(:first-child) { margin-top: 10px; }
+.estreia-data { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--text-muted); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.estreia-item { display: flex; align-items: center; gap: 10px; min-height: 38px; margin-bottom: 6px; padding: 4px 10px 4px 6px; box-sizing: border-box; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-celula); font-size: 13.5px; }
+.estreia-item:last-child { margin-bottom: 0; }
+.estreia-dia.hoje .estreia-item { border-color: var(--accent); }
+
+/* ---------- Ranking da temporada ---------- */
+.rank-item { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-celula); }
+.rank-item[data-faixa="9"] { --faixa: var(--rank-cor-9); }
+.rank-item[data-faixa="8"] { --faixa: var(--rank-cor-8); }
+.rank-item[data-faixa="7"] { --faixa: var(--rank-cor-7); }
+.rank-item[data-faixa="6"] { --faixa: var(--rank-cor-6); }
+.rank-item[data-faixa="baixa"] { --faixa: var(--rank-cor-baixa); }
+.rank-item[data-faixa] { box-shadow: inset 4px 0 0 var(--faixa); }
+.rank-pos { display: grid; flex-shrink: 0; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--text-muted); font-size: 15px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.rank-item:nth-child(1) .rank-pos { --medalha: var(--rank-num-1); }
+.rank-item:nth-child(2) .rank-pos { --medalha: var(--rank-num-2); }
+.rank-item:nth-child(3) .rank-pos { --medalha: var(--rank-num-3); }
+.rank-item:nth-child(-n + 3) .rank-pos { background: color-mix(in srgb, var(--medalha) 16%, var(--bg-celula)); box-shadow: inset 0 0 0 1.5px var(--medalha); color: var(--medalha); }
+.rank-info { flex: 1; min-width: 0; }
+.rank-titulo { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.rank-externas { display: flex; gap: 14px; margin-top: 4px; }
+.rank-externas a { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); font-size: 12.5px; text-decoration: none; font-variant-numeric: tabular-nums; }
+.rank-externas a:hover { color: var(--text-main); text-decoration: underline; }
+.rank-externas img { width: 15px; height: 15px; border-radius: 3px; }
+.rank-nota { flex-shrink: 0; min-width: 48px; padding: 6px 8px; box-sizing: border-box; border: 1px solid var(--faixa, var(--border-color)); border-radius: 6px; background: color-mix(in srgb, var(--faixa, transparent) 24%, var(--bg-celula)); font-size: 15px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1020px) { .front, .front:not(:has(#premiereContainer:not([hidden]))) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) {
+  .topo { grid-template-columns: 1fr auto; padding: 6px 10px; }
+  .topo-ferramentas { grid-column: 2; grid-row: 1; }
+  .topo-abas { grid-column: 1 / -1; grid-row: 2; margin-bottom: 4px; }
+  .topo-aba { flex: 1; padding: 8px 6px; }
+  .agenda-pagina { padding: 10px 8px 30px; }
+  .agenda-barra { flex-wrap: wrap; gap: 8px; }
+  #btnAbrirGavetaTemporada { flex: 1; }
+  .sync { order: 3; flex: 0 0 100%; justify-content: center; margin: 0; }
+}
+@media (max-width: 600px) {
+  .painel-corpo { gap: 10px; padding: 8px; }
+  .estreia-dia .estreia-item { min-height: 42px; }
+  .linha-dia { flex-direction: column; }
+  .celula-dia { flex-direction: row; justify-content: flex-start; gap: 8px; width: 100%; min-height: 36px; padding: 4px 12px; box-shadow: inset 0 -2px rgba(0, 0, 0, 0.22); font-size: 14px; }
+  /* Nome em cima; horário, atalhos, episódios e streaming na linha de baixo */
+  .slot-anime { flex-wrap: wrap; justify-content: space-between; gap: 7px 4px; padding: 8px 10px; }
+  .slot-anime .anime-status { order: 1; }
+  .slot-anime .anime-titulo { order: 2; flex: 1 1 calc(100% - 40px); margin-left: 4px; white-space: normal; overflow-wrap: anywhere; }
+  .slot-anime::after { content: ""; order: 3; flex: 0 0 100%; height: 1px; background: color-mix(in srgb, var(--text-main) 12%, transparent); }
+  .slot-anime > :not(.anime-status, .anime-titulo) { order: 4; }
+  .rank-item { gap: 8px; padding: 9px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .flipper, .front, .back { transition: none !important; } .sync::before { animation: none !important; } }
+@media (max-width: 359px) { .botao-barra { gap: 6px; padding: 0 8px; font-size: 13px; } #btnVirar { min-width: 94px; } }

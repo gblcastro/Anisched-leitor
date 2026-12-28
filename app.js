@@ -49,215 +49,167 @@ function normalizarRanking(dados) {
   if (!Array.isArray(dados.temporadas)) dados.temporadas = null;
 }
 
+// === Conta e acesso ===
+// A agenda é só de quem conectou a conta neste navegador. Um link de ranking de outra pessoa (ou sem conta) mostra apenas a planilha.
+const CHAVES_CONTA = ['googleToken', 'googleTokenExp', 'cachedBackupData', 'cachedBackupTime', 'cachedBackupFile'];
 let tokenClient;
 let accessToken = null;
 
 const btnLogin = document.getElementById('btnLogin');
-const statusBox = document.getElementById('statusBox');
 const lblStatus = document.getElementById('lblStatus');
-const dataContainer = document.getElementById('dataContainer');
-const jsonOutput = document.getElementById('jsonOutput');
+const texto = (chave, ...valores) => valores.reduce((t, v, i) => t.replace(`{${i}}`, () => v), globalThis.I18n.t(chave));
 
-// Inicializa a biblioteca do Google Identity
-window.onload = async function () {
-  await window.I18n.init();
+const temConta = () => Boolean(accessToken || window.__ANISCHED_DATA);
+const idDoMeuRanking = () => window.__ANISCHED_DATA?.publicRankingDriveFileId || "";
+const idDoLink = () => obterParametroUrl("id") || obterParametroUrl("driveId") || "";
+const linkDeOutraPessoa = () => Boolean(idDoLink()) && !(temConta() && idDoLink() === idDoMeuRanking());
+
+function atualizarAcesso() {
+  const conta = temConta();
+  document.getElementById('abasTopo').hidden = !conta || linkDeOutraPessoa();
+  document.getElementById('menuConta').hidden = !conta;
+  document.getElementById('entrada').hidden = Boolean(window.__ANISCHED_DATA);
+  document.getElementById('agendaConteudo').hidden = !window.__ANISCHED_DATA;
+  btnLogin.hidden = Boolean(accessToken);
+}
+
+// Antes da agenda aparecer, o aviso fica no cartão de entrada; depois, na barra dela
+function mostrarSync(estado, mensagem) {
+  const sync = document.getElementById('sync');
+  sync.dataset.estado = estado;
+  document.getElementById('lblSync').innerText = mensagem;
+  document.getElementById('btnReconectar').hidden = estado !== 'expirada';
+  lblStatus.innerText = window.__ANISCHED_DATA ? "" : mensagem;
+}
+
+function dataDoBackup() {
+  const data = new Date(localStorage.getItem('cachedBackupTime'));
+  return isNaN(data) ? "" : data.toLocaleString(globalThis.I18n.currentLang, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+(async function iniciar() {
+  // Espera só os componentes da página; o login do Google pode terminar de carregar depois
+  await Promise.all([
+    window.I18n.init(),
+    Promise.race([customElements.whenDefined('sl-select'), new Promise(pronto => setTimeout(pronto, 5000))])
+  ]);
   window.I18n.translatePage();
-  inicializarAbasENavegacao();
 
-  const savedToken = localStorage.getItem('googleToken');
-  const tokenExp = localStorage.getItem('googleTokenExp');
-  
-  // Tentar carregar instantaneamente do cache local
-  const cachedData = localStorage.getItem('cachedBackupData');
-  const cachedTime = localStorage.getItem('cachedBackupTime');
-  
-  if (cachedData && cachedTime) {
-    try {
-      const parsedData = JSON.parse(cachedData);
-      processarConteudo(parsedData, cachedTime, true);
-      
-      const badgeSyncStatus = document.getElementById('badgeSyncStatus');
-      const syncContainer = document.getElementById('syncStatusContainer');
-      badgeSyncStatus.setAttribute('variant', 'warning');
-      badgeSyncStatus.innerText = globalThis.I18n.t("webapp_checking_updates") || "Verificando atualizações...";
-      syncContainer.style.borderLeftColor = '#ff9800';
-      
-      window.isCachedLoaded = true;
-    } catch (e) {
-      console.error("Erro ao ler cache instantâneo:", e);
-    }
-  }
-  
+  const exp = parseInt(localStorage.getItem('googleTokenExp'));
+  if (localStorage.getItem('googleToken') && Date.now() < exp) accessToken = localStorage.getItem('googleToken');
+
+  // A cópia guardada aparece na hora; a nuvem é conferida em seguida
   try {
-    tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: CLIENT_ID,
-      scope: SCOPES,
-      callback: (tokenResponse) => {
-        if (tokenResponse && tokenResponse.access_token) {
-          accessToken = tokenResponse.access_token;
-          
-          // Salva o token para não precisar logar a cada F5 (expira em ~1h)
-          const expiresIn = tokenResponse.expires_in || 3599;
-          localStorage.setItem('googleToken', accessToken);
-          localStorage.setItem('googleTokenExp', Date.now() + ((expiresIn - 300) * 1000));
-          
-          btnLogin.style.display = 'none';
-          if (!window.isCachedLoaded) {
-            statusBox.style.display = 'block';
-            lblStatus.innerText = 'Logado com sucesso. Buscando arquivo de backup no Google Drive...';
-          }
-          buscarArquivoBackup();
-        }
-      },
-    });
-    
-    // Se temos um token salvo válido, pula o login manual
-    if (savedToken && tokenExp && Date.now() < parseInt(tokenExp)) {
-       accessToken = savedToken;
-       btnLogin.style.display = 'none';
-       if (!window.isCachedLoaded) {
-         statusBox.style.display = 'block';
-         lblStatus.innerText = 'Sessão restaurada. Buscando arquivo de backup...';
-       }
-       buscarArquivoBackup();
-    }
-    
-  } catch (err) {
-    console.error("Erro ao inicializar GSI", err);
-    alert("Erro ao carregar Google Identity Services. Desative adblockers e verifique sua conexão.");
+    const guardado = JSON.parse(localStorage.getItem('cachedBackupData'));
+    if (guardado) processarConteudo(guardado);
+  } catch (e) {
+    console.error("Erro ao ler cache instantâneo:", e);
   }
-};
 
-btnLogin.addEventListener('click', () => {
-  if (tokenClient) {
-    tokenClient.requestAccessToken({ prompt: 'consent' });
-  } else {
-    alert("Cliente OAuth não inicializado.");
+  inicializarAbasENavegacao();
+  if (accessToken) buscarArquivoBackup();
+  else if (window.__ANISCHED_DATA) mostrarSync('expirada', texto('webapp_synced_at', dataDoBackup()));
+})();
+
+function entrarComGoogle(pedido) {
+  if (!globalThis.google?.accounts?.oauth2) {
+    mostrarSync('erro', texto('webapp_google_blocked'));
+    return;
   }
+  tokenClient ??= google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: SCOPES,
+    callback: (resposta) => {
+      if (!resposta?.access_token) return;
+      accessToken = resposta.access_token;
+      // Guardado para não precisar entrar a cada F5 (vale cerca de 1 hora)
+      localStorage.setItem('googleToken', accessToken);
+      localStorage.setItem('googleTokenExp', Date.now() + (((resposta.expires_in || 3599) - 300) * 1000));
+      atualizarAcesso();
+      buscarArquivoBackup();
+    }
+  });
+  tokenClient.requestAccessToken(pedido);
+}
+
+btnLogin.addEventListener('click', () => entrarComGoogle({ prompt: 'consent' }));
+document.getElementById('btnReconectar').addEventListener('click', () => entrarComGoogle({ prompt: '' }));
+document.getElementById('btnSair').addEventListener('click', () => {
+  CHAVES_CONTA.forEach(chave => localStorage.removeItem(chave));
+  window.location.replace(window.location.pathname);
 });
 
+async function buscarNoDrive(caminho) {
+  const resposta = await fetch(`https://www.googleapis.com/drive/v3/files${caminho}`, { headers: { 'Authorization': `Bearer ${accessToken}` } });
+  if (resposta.status === 401) {
+    accessToken = null;
+    localStorage.removeItem('googleToken');
+    atualizarAcesso();
+  }
+  if (!resposta.ok) throw new Error(`Google Drive: ${resposta.status}`);
+  return resposta.json();
+}
+
 async function buscarArquivoBackup() {
+  mostrarSync('verificando', texto('webapp_checking_updates'));
   try {
-    const url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name='anisched_backup.json'&fields=files(id,name,modifiedTime)";
-    
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`
+    const { files } = await buscarNoDrive("?spaces=appDataFolder&q=name='anisched_backup.json'&fields=files(id,name,modifiedTime)");
+    const arquivo = files?.[0];
+    if (!arquivo) {
+      // Outra conta, ainda sem backup: a agenda da anterior não pode continuar na tela
+      if (window.__ANISCHED_DATA) {
+        ['cachedBackupData', 'cachedBackupTime', 'cachedBackupFile'].forEach(chave => localStorage.removeItem(chave));
+        window.__ANISCHED_DATA = null;
+        atualizarAcesso();
       }
-    });
-
-    if (!response.ok) {
-      throw new Error("Erro na requisição da API: " + response.statusText);
+      mostrarSync('erro', texto('webapp_no_backup_yet'));
+      return;
     }
 
-    const data = await response.json();
-    
-    if (data.files && data.files.length > 0) {
-      const fileId = data.files[0].id;
-      const driveModifiedTime = data.files[0].modifiedTime;
-      const driveDate = new Date(driveModifiedTime);
-      
-      const cachedDataStr = localStorage.getItem('cachedBackupData');
-      const cachedTimeStr = localStorage.getItem('cachedBackupTime');
-      
-      if (cachedDataStr && cachedTimeStr) {
-         const cachedDate = new Date(cachedTimeStr);
-         if (driveDate.getTime() <= cachedDate.getTime()) {
-             if (!window.isCachedLoaded) {
-               lblStatus.innerHTML = `Sincronização verificada!<br>Memória local atualizada em: <strong>${driveDate.toLocaleString()}</strong><br>Carregando...`;
-             }
-             processarConteudo(JSON.parse(cachedDataStr), driveModifiedTime);
-             return;
-         }
-      }
-      
-      if (!window.isCachedLoaded) {
-        lblStatus.innerHTML = `Atualização encontrada!<br>Sincronizando dados de: <strong>${driveDate.toLocaleString()}</strong><br>Baixando dados...`;
-      } else {
-        // Se já carregou o cache, o usuário não verá o statusBox, então podemos apenas
-        // sinalizar via badge que estamos baixando uma novidade
-        const badgeSyncStatus = document.getElementById('badgeSyncStatus');
-        badgeSyncStatus.innerText = 'Baixando atualização...';
-      }
-      
-      baixarConteudo(fileId, driveModifiedTime);
-    } else {
-      if (!window.isCachedLoaded) {
-        lblStatus.innerText = "Nenhum arquivo 'anisched_backup.json' encontrado no seu Google Drive (pasta oculta appDataFolder). Você já fez o backup pela extensão do PC?";
-      }
+    const arquivoGuardado = localStorage.getItem('cachedBackupFile');
+    const igual = window.__ANISCHED_DATA && arquivoGuardado === arquivo.id
+      && new Date(arquivo.modifiedTime) <= new Date(localStorage.getItem('cachedBackupTime'));
+    if (!igual) {
+      mostrarSync('verificando', texto('webapp_downloading'));
+      const dados = await buscarNoDrive(`/${arquivo.id}?alt=media`);
+      localStorage.setItem('cachedBackupData', JSON.stringify(dados));
+      localStorage.setItem('cachedBackupTime', arquivo.modifiedTime);
+      localStorage.setItem('cachedBackupFile', arquivo.id);
+      processarConteudo(dados);
+      // Agora se sabe qual ranking é seu: num link seu, a agenda passa a aparecer
+      atualizarAcesso();
     }
-
+    mostrarSync('ok', texto('webapp_synced_at', dataDoBackup()));
   } catch (error) {
     console.error(error);
-    lblStatus.innerText = "Erro ao buscar arquivo: " + error.message;
+    if (!accessToken && window.__ANISCHED_DATA) mostrarSync('expirada', texto('webapp_synced_at', dataDoBackup()));
+    else if (window.__ANISCHED_DATA) mostrarSync('erro', texto('webapp_offline', dataDoBackup()));
+    else mostrarSync('erro', texto('webapp_error_data'));
   }
 }
 
-async function baixarConteudo(fileId, modifiedTime) {
-  try {
-    const url = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
-    
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`
-      }
-    });
-
-    if (!response.ok) {
-      throw new Error("Erro ao baixar conteúdo do arquivo.");
+// As cores valem como foram escolhidas; data-linha-* diz se o texto da linha deve ser escuro ou claro (agenda.css)
+function aplicarCoresAgenda(config = {}) {
+  const raiz = document.documentElement;
+  Object.entries({ 1: config.corAgenda1, 2: config.corAgenda2, cinza: config.corAgendaExtra }).forEach(([nome, escolhida]) => {
+    const cor = corSegura(escolhida, { 1: "#9cc2e5", 2: "#c6e0b4" }[nome]);
+    if (!cor) { // sem cor extra escolhida, vale o cinza do tema
+      raiz.style.removeProperty('--cor-agenda-cinza');
+      raiz.style.removeProperty('--text-agenda-cinza');
+      raiz.removeAttribute('data-linha-cinza');
+      return;
     }
-
-    const jsonData = await response.json();
-    
-    // Salvar no Cache
-    localStorage.setItem('cachedBackupData', JSON.stringify(jsonData));
-    localStorage.setItem('cachedBackupTime', modifiedTime);
-    
-    processarConteudo(jsonData, modifiedTime);
-
-  } catch (error) {
-    console.error(error);
-    lblStatus.innerText = "Erro ao ler o conteúdo: " + error.message;
-  }
+    const contraste = getContrastYIQ(cor);
+    raiz.style.setProperty(`--cor-agenda-${nome}`, cor);
+    raiz.style.setProperty(`--text-agenda-${nome}`, contraste);
+    raiz.setAttribute(`data-linha-${nome}`, contraste === "#111" ? "clara" : "escura");
+  });
 }
 
-function processarConteudo(jsonData, modifiedTime) {
+function processarConteudo(jsonData) {
   try {
-    statusBox.style.display = 'none';
-    
-    // Configurar o status de sincronização
-    const syncContainer = document.getElementById('syncStatusContainer');
-    const lblSyncDate = document.getElementById('lblSyncDate');
-    const badgeSyncStatus = document.getElementById('badgeSyncStatus');
-    
-    syncContainer.style.display = 'block';
-    
-    const modifiedDate = new Date(modifiedTime);
-    lblSyncDate.innerText = modifiedDate.toLocaleString();
-    
-    // Como a verificação com o Google Drive acabou de acontecer, o dado sempre está atualizado com a nuvem
-    badgeSyncStatus.setAttribute('variant', 'success');
-    badgeSyncStatus.innerText = globalThis.I18n.t("webapp_synced_cloud") || "Atualizado com a Nuvem";
-    syncContainer.style.borderLeftColor = '#4CAF50';
-    
-    // Aplicar Cores Customizadas
-    if (jsonData.configuracoesUser) {
-      if (jsonData.configuracoesUser.corAgenda1) {
-        document.documentElement.style.setProperty('--cor-agenda-1', jsonData.configuracoesUser.corAgenda1);
-        document.documentElement.style.setProperty('--text-agenda-1', getContrastYIQ(jsonData.configuracoesUser.corAgenda1));
-      }
-      if (jsonData.configuracoesUser.corAgenda2) {
-          document.documentElement.style.setProperty('--cor-agenda-2', jsonData.configuracoesUser.corAgenda2);
-          document.documentElement.style.setProperty('--text-agenda-2', getContrastYIQ(jsonData.configuracoesUser.corAgenda2));
-        }
-        if (jsonData.configuracoesUser.corAgendaExtra) {
-          document.documentElement.style.setProperty('--cor-agenda-cinza', jsonData.configuracoesUser.corAgendaExtra);
-          document.documentElement.style.setProperty('--text-agenda-cinza', getContrastYIQ(jsonData.configuracoesUser.corAgendaExtra));
-        }
-    }
-    
+    aplicarCoresAgenda(jsonData.configuracoesUser);
+
     window.__ANISCHED_DATA = jsonData;
     window.__CONFIG_STREAMING = (jsonData.configuracoesUser && jsonData.configuracoesUser.streamingPrefs) 
       ? jsonData.configuracoesUser.streamingPrefs 
@@ -274,7 +226,7 @@ function processarConteudo(jsonData, modifiedTime) {
 
   } catch (error) {
     console.error(error);
-    lblStatus.innerText = "Erro ao ler o conteúdo: " + error.message;
+    mostrarSync('erro', texto('webapp_error_data'));
   }
 }
 
@@ -392,39 +344,18 @@ function obterMelhorStreaming(anime, configObj) {
 }
 
 function criarElementoBadgeStreamingHtml(anime) {
-  const bestStream = obterMelhorStreaming(anime, window.__CONFIG_STREAMING);
-  
-  let bgColor = "#555555";
-  let textColor = "#cccccc";
-  let badgeCode = "NL";
-  let tooltipSite = "Não Licenciado";
-  let isManual = false;
-  let clickActionUrl = "";
+  const melhor = obterMelhorStreaming(anime, window.__CONFIG_STREAMING);
+  if (!melhor) return `<span class="anime-stream" title="${texto("webapp_no_license")}">NL</span>`;
 
-  if (bestStream) {
-    const configBadge = STREAMING_BADGES[bestStream.site] || { code: bestStream.site.substring(0, 2).toUpperCase(), color: "#444444" };
-    bgColor = configBadge.color;
-    
-    if (bestStream.isManual) {
-      if (bestStream.badgeCode) configBadge.code = bestStream.badgeCode;
-      bgColor = corSegura(bestStream.badgeColor, bgColor);
-      isManual = true;
-    }
-    
-    textColor = getContrastYIQ(bgColor);
-    badgeCode = configBadge.code;
-    tooltipSite = (globalThis.I18n.t("tooltip_watch_on") || "Assistir no {0}").replace("{0}", bestStream.site) + (isManual ? (globalThis.I18n.t("tooltip_manual_stream") || " (Personalizado/Manual)") : "");
-    clickActionUrl = urlSegura(bestStream.url);
-  }
-
-  let borderStyle = isManual ? `border: 1px dashed ${textColor === '#fff' ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.4)'}; box-sizing: border-box;` : '';
-  const hrefAttr = clickActionUrl ? `href="${clickActionUrl}" target="_blank"` : `href="#" onclick="return false;"`;
-
-  return `
-    <a ${hrefAttr} title="${escapeHtml(tooltipSite)}" class="badge-agenda" style="display: flex; align-items: stretch; border-radius: 4px; overflow: hidden; height: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.3); text-decoration: none;">
-      <div style="background-color: ${bgColor}; color: ${textColor}; font-size: 12px; font-weight: bold; width: 32px; display: flex; align-items: center; justify-content: center; ${borderStyle}">${escapeHtml(badgeCode)}</div>
-    </a>
-  `;
+  const padrao = STREAMING_BADGES[melhor.site] || { code: melhor.site.substring(0, 2).toUpperCase(), color: "#444444" };
+  const codigo = (melhor.isManual && melhor.badgeCode) || padrao.code;
+  const cor = melhor.isManual ? corSegura(melhor.badgeColor, padrao.color) : padrao.color;
+  const dica = texto("tooltip_watch_on", melhor.site) + (melhor.isManual ? texto("tooltip_manual_stream") : "");
+  const url = urlSegura(melhor.url);
+  const atributos = `class="anime-stream${melhor.isManual ? " manual" : ""}" style="--stream-cor: ${cor}; --stream-texto: ${getContrastYIQ(cor)};" title="${escapeHtml(dica)}"`;
+  return url
+    ? `<a href="${url}" target="_blank" rel="noopener" ${atributos}>${escapeHtml(codigo)}</a>`
+    : `<span ${atributos}>${escapeHtml(codigo)}</span>`;
 }
 
 function getContrastYIQ(hexcolor){
@@ -460,655 +391,288 @@ function getNomeAmigavelTemporada(key) {
   return key;
 }
 
+const ESTACOES = {
+  winter: { icone: "❄️", mes: "month_jan", ordem: 1 },
+  spring: { icone: "🌸", mes: "month_apr", ordem: 2 },
+  summer: { icone: "☀️", mes: "month_jul", ordem: 3 },
+  fall: { icone: "🍂", mes: "month_oct", ordem: 4 }
+};
+
+function dadosDaTemporada(id) {
+  const [estacao, ano] = id.split('_');
+  const info = ESTACOES[estacao.toLowerCase()];
+  return { id, ano, nome: capitalizar(estacao), icone: info?.icone || "", mes: info ? texto(info.mes) : "", ordem: info?.ordem || 0 };
+}
+
+function temporadaDeHoje() {
+  const hoje = new Date();
+  return `${["winter", "spring", "summer", "fall"][Math.floor(hoje.getMonth() / 3)]}_${hoje.getFullYear()}`;
+}
+
+let temporadaNaTela = null;
+
 function prepararSeletorTemporadas(dados) {
-  const selectorContainer = document.getElementById('seasonSelectorContainer');
-  const btnAbrirGaveta = document.getElementById('btnAbrirGavetaTemporada');
-  const gaveta = document.getElementById('gavetaTemporada');
-  const drawerContent = document.getElementById('containerBotoesTemporada');
-  const container = document.getElementById('scheduleContainer');
-  const boardContainer = document.getElementById('boardContainer');
-  
-  // Configurar botão de fechar
-  
-  
-  if (!dados || !dados.cronogramaSemanal) {
-    container.style.display = 'block';
-    if(boardContainer) boardContainer.style.display = 'block';
-    container.innerHTML = '<p>Nenhum dado de cronograma encontrado no backup.</p>';
+  // Da mais nova para a mais antiga
+  const temporadas = Object.keys(dados.cronogramaSemanal || {}).map(dadosDaTemporada)
+    .sort((a, b) => (parseInt(b.ano) - parseInt(a.ano)) || (b.ordem - a.ordem));
+  document.getElementById('btnAbrirGavetaTemporada').hidden = temporadas.length === 0;
+  if (!temporadas.length) {
+    document.getElementById('scheduleContainer').innerHTML = `<p class="painel-vazio">${texto('webapp_no_season_available')}</p>`;
+    document.getElementById('premiereContainer').hidden = true;
+    document.getElementById('rankingContainer').innerHTML = "";
     return;
   }
-  
-  const temporadasDisponiveis = Object.keys(dados.cronogramaSemanal);
-  
-  if (temporadasDisponiveis.length === 0) {
-    container.style.display = 'block';
-    if(boardContainer) boardContainer.style.display = 'block';
-    container.innerHTML = '<p>Você não agendou nenhum anime em nenhuma temporada ainda.</p>';
-    return;
-  }
-  
-  // Ordenar temporadas (mais recentes primeiro)
-  temporadasDisponiveis.sort((a, b) => {
-    const [seasonA, yearA] = a.split('_');
-    const [seasonB, yearB] = b.split('_');
-    if (yearA !== yearB) return parseInt(yearB) - parseInt(yearA);
-    const ordemMeses = { "winter": 1, "spring": 2, "summer": 3, "fall": 4 };
-    return ordemMeses[seasonA.toLowerCase()] - ordemMeses[seasonB.toLowerCase()];
-  });
-  
-  // Decidir a temporada inicial
-  let temporadaInicial = dados.temporadaAtiva;
-  if (!temporadaInicial || !temporadasDisponiveis.includes(temporadaInicial)) {
-    temporadaInicial = temporadasDisponiveis[0];
-  }
-  
-  // Agrupar por ano
-  const agrupadoPorAno = {};
-  temporadasDisponiveis.forEach(idTemporada => {
-    const [season, year] = idTemporada.split('_');
-    if (!agrupadoPorAno[year]) agrupadoPorAno[year] = [];
-    agrupadoPorAno[year].push({ id: idTemporada, season: capitalizar(season), year });
-  });
-  
-  function renderizarDrawer(tempAtivaId) {
-    drawerContent.innerHTML = '';
-    Object.keys(agrupadoPorAno).sort((a,b) => parseInt(b) - parseInt(a)).forEach(ano => {
-      const anoGroup = document.createElement("div");
-      anoGroup.style.marginBottom = "20px";
-      
-      const anoTitle = document.createElement("div");
-      anoTitle.style.fontWeight = "bold";
-      anoTitle.style.fontSize = "18px";
-      anoTitle.style.color = "var(--text-muted)";
-      anoTitle.style.borderBottom = "1px solid #ccc";
-      anoTitle.style.paddingBottom = "5px";
-      anoTitle.style.marginBottom = "10px";
-      anoTitle.innerText = ano;
-      anoGroup.appendChild(anoTitle);
 
-      agrupadoPorAno[ano].forEach(temp => {
-        const btn = document.createElement("sl-button");
-        btn.className = "btn-gaveta-temporada";
-        const sLower = temp.season.toLowerCase();
-        
-        let varianteCor = "primary";
-        if (sLower === "spring") varianteCor = "success";
-        if (sLower === "summer") varianteCor = "warning";
-        if (sLower === "fall") varianteCor = "danger";
+  // Uma atualização que chega com a página aberta não troca a temporada que você está vendo
+  const existe = id => temporadas.some(t => t.id === id);
+  const inicial = [temporadaNaTela, dados.temporadaAtiva].find(existe) || temporadas[0].id;
+  mostrarTemporada(inicial, temporadas, dados);
+}
 
-        if (temp.id === tempAtivaId) {
-          btn.setAttribute("variant", varianteCor);
-        } else {
-          btn.setAttribute("variant", "neutral");
-          btn.setAttribute("outline", "");
-        }
-        btn.style.marginRight = "8px";
-        btn.style.marginBottom = "8px";
-        btn.style.width = "45%";
-        
-        let icone = "";
-        let mes = "";
-        if(sLower === "spring") { icone = "🌸 "; mes = globalThis.I18n.t("month_apr") || "Abril"; }
-        if(sLower === "winter") { icone = "❄️ "; mes = globalThis.I18n.t("month_jan") || "Janeiro"; }
-        if(sLower === "summer") { icone = "☀️ "; mes = globalThis.I18n.t("month_jul") || "Julho"; }
-        if(sLower === "fall") { icone = "🍂 "; mes = globalThis.I18n.t("month_oct") || "Outubro"; }
+function mostrarTemporada(id, temporadas, dados) {
+  temporadaNaTela = id;
+  const atual = dadosDaTemporada(id);
+  document.getElementById('lblTemporada').innerHTML = `${escapeHtml(atual.nome)} ${escapeHtml(atual.ano)} <span class="temporada-mes">${atual.mes}</span>`;
 
-        let badgeVariant = varianteCor;
-        if (temp.id === tempAtivaId) {
-          badgeVariant = "neutral";
-        }
-
-        btn.innerHTML = `
-          <div style="display: grid; grid-template-columns: 1fr 1fr; width: 100%; align-items: center;">
-            <div style="text-align: center; display: flex; justify-content: center; align-items: center;">
-              ${icone}${escapeHtml(temp.season)}
-            </div>
-            <div style="display: flex; justify-content: center; align-items: center;">
-              <span slot="suffix">
-                <sl-badge variant="${badgeVariant}" style="font-size: 10px; width: 65px; display: flex; justify-content: center; --sl-badge-padding: 0;">${mes}</sl-badge>
-              </span>
-            </div>
-          </div>
-        `;
-        
-        btn.addEventListener("click", () => {
-          gaveta.hide();
-          renderizarDrawer(temp.id); // Reconstrói o drawer com as cores certas
-          
-          // Atualiza o botão principal
-          const [sA, yA] = temp.id.split('_');
-          btnAbrirGaveta.innerHTML = `<sl-icon slot="prefix" name="calendar3"></sl-icon> ${escapeHtml(capitalizar(sA))} ${escapeHtml(yA)} <span slot="suffix" style="display: flex; align-items: center; margin-left: 8px;"><sl-badge variant="neutral" style="font-size: 10px;">${mes}</sl-badge></span>`;
-          btnAbrirGaveta.setAttribute("variant", varianteCor);
-          
-          // Renderiza a tabela
-          renderizarCronogramaDaTemporada(temp.id, dados);
-        });
-        
-        anoGroup.appendChild(btn);
+  const lista = document.getElementById('containerBotoesTemporada');
+  lista.innerHTML = '';
+  [...new Set(temporadas.map(t => t.ano))].forEach(ano => {
+    const grupo = document.createElement("div");
+    grupo.className = "temporada-grupo";
+    grupo.innerHTML = `<div class="temporada-ano">${escapeHtml(ano)}</div>`;
+    temporadas.filter(t => t.ano === ano).forEach(temp => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "temporada-opcao";
+      if (temp.id === id) {
+        btn.classList.add("ativa");
+        btn.setAttribute("aria-current", "true");
+      }
+      btn.innerHTML = `
+        <span>${temp.icone}</span>
+        <span class="temporada-nome">${escapeHtml(temp.nome)}</span>
+        ${temp.id === temporadaDeHoje() ? `<span class="selo-hoje">${texto('season_now')}</span>` : ""}
+        <span class="temporada-mes">${temp.mes}</span>`;
+      btn.addEventListener("click", () => {
+        document.getElementById('gavetaTemporada').hide();
+        mostrarTemporada(temp.id, temporadas, dados);
       });
-      
-      drawerContent.appendChild(anoGroup);
+      grupo.appendChild(btn);
     });
+    lista.appendChild(grupo);
+  });
+
+  renderizarCronogramaDaTemporada(id, dados);
+  renderizarRankingDaTemporada(id, dados);
+  renderizarListaEstreias(id, dados);
+}
+
+document.getElementById('btnAbrirGavetaTemporada').addEventListener('click', () => document.getElementById('gavetaTemporada').show());
+document.getElementById('btnVirar').addEventListener('click', () => {
+  const virado = document.getElementById('boardContainer').classList.toggle('flipped');
+  document.getElementById('lblVirar').innerText = texto(virado ? 'nav_agenda' : 'webapp_ranking');
+  document.getElementById('iconeVirar').name = virado ? 'calendar-week' : 'trophy';
+});
+
+const chaveDoAnime = anime => anime.id_anilist ? `ani_${anime.id_anilist}` : `mal_${anime.id_mal}`;
+const tituloDoAnime = anime => anime.titulo || anime.titulo_romaji || anime.titulo_english || "Sem Título";
+const listaDoDia = (dados, temporada, dia) => {
+  const lista = dados.cronogramaSemanal?.[temporada]?.[dia];
+  return Array.isArray(lista) ? lista.filter(Boolean) : [];
+};
+const DIAS_DA_AGENDA = [
+  { id: 'domingo', nome: 'day_sun_full', cor: 'bg-azul' },
+  { id: 'segunda', nome: 'day_mon_full', cor: 'bg-azul' },
+  { id: 'terca', nome: 'day_tue_full', cor: 'bg-verde' },
+  { id: 'quarta', nome: 'day_wed_full', cor: 'bg-azul' },
+  { id: 'quinta', nome: 'day_thu_full', cor: 'bg-verde' },
+  { id: 'sexta', nome: 'day_fri_full', cor: 'bg-azul' },
+  { id: 'sabado', nome: 'day_sat_full', cor: 'bg-verde' },
+  { id: 'extra', nome: 'day_ext_full', cor: 'bg-cinza' }
+];
+
+// Mesma conta da extensão: o que já foi ao ar é calculado pela data do próximo episódio
+function episodiosDoAnime(anime, extra) {
+  const numero = v => { const n = parseInt(v, 10); return isNaN(n) ? null : n; };
+  let total = numero(anime.total_episodios || anime.episodes) || numero(extra.total_episodios || extra.episodes);
+  let lancados = numero(anime.episodios_lancados) ?? numero(extra.episodios_lancados);
+  const terminou = /^FINISHED/i.test(anime.status || extra.status || "");
+  if (!total && terminou) total = lancados;
+
+  const proximo = anime.next_airing_episode;
+  if (proximo?.airingAt && numero(proximo.episode)) {
+    const passados = Math.floor(Date.now() / 1000) - proximo.airingAt;
+    if (passados >= 0) {
+      lancados = numero(proximo.episode) + Math.floor(passados / 604800);
+      if (total) lancados = Math.min(lancados, total);
+    }
   }
-  
-  // Renderizar a primeira vez a gaveta
-  renderizarDrawer(temporadaInicial);
-  
-  // Atualizar visual do botão principal
-  const [sA, yA] = temporadaInicial.split('_');
-  const sLowerAtiva = sA.toLowerCase();
-  let mesMain = "";
-  if(sLowerAtiva === "spring") mesMain = globalThis.I18n.t("month_apr") || "Abril";
-  if(sLowerAtiva === "winter") mesMain = globalThis.I18n.t("month_jan") || "Janeiro";
-  if(sLowerAtiva === "summer") mesMain = globalThis.I18n.t("month_jul") || "Julho";
-  if(sLowerAtiva === "fall") mesMain = globalThis.I18n.t("month_oct") || "Outubro";
-  
-  btnAbrirGaveta.innerHTML = `<sl-icon slot="prefix" name="calendar3"></sl-icon> ${escapeHtml(capitalizar(sA))} ${escapeHtml(yA)} <span slot="suffix" style="display: flex; align-items: center; margin-left: 8px;"><sl-badge variant="neutral" style="font-size: 10px;">${mesMain}</sl-badge></span>`;
-  
-  let varCorGeral = "primary";
-  if (sLowerAtiva === "spring") varCorGeral = "success";
-  if (sLowerAtiva === "summer") varCorGeral = "warning";
-  if (sLowerAtiva === "fall") varCorGeral = "danger";
-  btnAbrirGaveta.setAttribute("variant", varCorGeral);
-  
-  if (!btnAbrirGaveta.dataset.listener) {
-    btnAbrirGaveta.addEventListener('click', () => gaveta.show());
-    btnAbrirGaveta.dataset.listener = "true";
-  }
-  
-  selectorContainer.style.display = 'block';
-  if(boardContainer) boardContainer.style.display = 'block';
-  
-  // Renderizar a primeira vez
-  renderizarCronogramaDaTemporada(temporadaInicial, dados);
+  return { total, lancados, completo: total && lancados !== null ? lancados >= total : terminou };
+}
+
+const STATUS_DO_ANIME = {
+  watching: { cor: "#4ade80", nome: "status_watching" },
+  planning: { cor: "#60a5fa", nome: "status_planning" },
+  completed: { cor: "#c084fc", nome: "status_completed" },
+  paused: { cor: "#fbbf24", nome: "status_paused" },
+  dropped: { cor: "#f87171", nome: "status_dropped" }
+};
+const NOMES_DE_STATUS = { current: "watching", plan_to_watch: "planning", on_hold: "paused" };
+
+const lerDestacados = chave => {
+  try { return JSON.parse(localStorage.getItem(chave) || "[]").map(String); } catch (e) { return []; }
+};
+
+// O horário é um botão: marca o anime em vermelho, e a marca fica guardada neste navegador
+function ligarDestaque(linha, chave, id) {
+  if (id && lerDestacados(chave).includes(id)) linha.classList.add('destacado');
+  const botao = linha.querySelector('.anime-hora');
+  botao.setAttribute('aria-pressed', linha.classList.contains('destacado'));
+  botao.addEventListener('click', () => {
+    const marcado = linha.classList.toggle('destacado');
+    botao.setAttribute('aria-pressed', marcado);
+    if (!id) return;
+    const outros = lerDestacados(chave).filter(x => x !== id);
+    localStorage.setItem(chave, JSON.stringify(marcado ? [...outros, id] : outros));
+  });
+}
+
+function linkRastreador(site, id) {
+  const { url, icone } = site === "MAL"
+    ? { url: "https://myanimelist.net/anime/", icone: "https://myanimelist.net/favicon.ico" }
+    : { url: "https://anilist.co/anime/", icone: "https://anilist.co/img/icons/favicon-32x32.png" };
+  return idSeguro(id) && `<a href="${url}${id}" target="_blank" rel="noopener" title="${texto('tooltip_open_with', site)}" class="link-rastreador"><img src="${icone}" alt="${site}"></a>`;
 }
 
 function renderizarCronogramaDaTemporada(temporada, dados) {
   const container = document.getElementById('scheduleContainer');
   container.innerHTML = '';
-  container.style.display = 'block';
-  const boardContainer = document.getElementById('boardContainer');
-  if(boardContainer) boardContainer.style.display = 'block';
-  const cronogramaTemporada = dados.cronogramaSemanal[temporada] || {};
-  const dicionarioAnimes = dados.mapaDeIds || {};
-  
-  const DIAS_SEMANA = [
-    { id: 'segunda', nome: globalThis.I18n.t('day_mon_full') || 'Segunda-Feira', cor: 'bg-azul' },
-    { id: 'terca', nome: globalThis.I18n.t('day_tue_full') || 'Terça-Feira', cor: 'bg-verde' },
-    { id: 'quarta', nome: globalThis.I18n.t('day_wed_full') || 'Quarta-Feira', cor: 'bg-azul' },
-    { id: 'quinta', nome: globalThis.I18n.t('day_thu_full') || 'Quinta-Feira', cor: 'bg-verde' },
-    { id: 'sexta', nome: globalThis.I18n.t('day_fri_full') || 'Sexta-Feira', cor: 'bg-azul' },
-    { id: 'sabado', nome: globalThis.I18n.t('day_sat_full') || 'Sábado', cor: 'bg-verde' },
-    { id: 'domingo', nome: globalThis.I18n.t('day_sun_full') || 'Domingo', cor: 'bg-azul' },
-      { id: 'extra', nome: globalThis.I18n.t('day_ext_full') || 'Sem dia fixo', cor: 'bg-cinza' }
-  ];
-  
-  let animesEncontrados = false;
-  
-  const arrayRanking = Array.isArray(dados.rankingPorTemporada?.[temporada]) ? dados.rankingPorTemporada[temporada] : [];
-  const notasPessoais = dados.notasPessoais || {};
+  const mapa = dados.mapaDeIds || {};
+  const rastreador = dados.configuracoesUser?.rastreadorPrincipal === "mal" ? "mal" : "anilist";
+  const hoje = new Date().getDay();
+  let quantidade = 0;
 
-  DIAS_SEMANA.forEach(dia => {
-    const listaAnimes = cronogramaTemporada[dia.id];
-    if (!listaAnimes || listaAnimes.length === 0) return; // Oculta dias sem animes
-    
-    animesEncontrados = true;
-    
+  // A semana começa na segunda; "Sem dia fixo" fica por último
+  [1, 2, 3, 4, 5, 6, 0, 7].forEach(indice => {
+    const dia = DIAS_DA_AGENDA[indice];
+    const animes = listaDoDia(dados, temporada, dia.id);
+    if (!animes.length) return;
+    quantidade += animes.length;
+
     const linha = document.createElement("div");
-    linha.className = "linha-dia";
-      if (dia.id === "extra") {
-        linha.style.marginTop = "24px";
-        linha.style.backgroundColor = "var(--cor-agenda-cinza, #313338)";
-        linha.style.borderTop = "1px solid rgba(0,0,0,0.4)";
-      }
+    linha.className = `linha-dia${dia.id === "extra" ? " linha-extra" : ""}${indice === hoje ? " linha-hoje" : ""}`;
+    linha.innerHTML = `
+      <div class="celula-dia ${dia.cor}"><span>${texto(dia.nome).replace("-Feira", "")}</span>${indice === hoje ? `<span class="selo-hoje">${texto('webapp_today_short')}</span>` : ""}</div>
+      <div class="container-slots ${dia.cor}"></div>`;
 
-    const celulaDia = document.createElement("div");
-    celulaDia.className = `celula-dia ${dia.cor}`;
-    celulaDia.innerText = dia.nome;
-    linha.appendChild(celulaDia);
+    animes.forEach(original => {
+      const extra = mapa[`ani_${original.id_anilist}`] || mapa[`mal_${original.id_mal}`] || {};
+      const anime = { ...original, ...extra };
+      const titulo = tituloDoAnime(anime);
 
-    const containerSlots = document.createElement("div");
-    containerSlots.className = `container-slots ${dia.cor}`;
-    
-    listaAnimes.forEach(animeObj => {
-      const detalhesExtra = (animeObj.id_anilist && dicionarioAnimes[`ani_${animeObj.id_anilist}`]) ? dicionarioAnimes[`ani_${animeObj.id_anilist}`] : {};
-      const anime = { ...animeObj, ...detalhesExtra };
-      const titulo = anime.titulo || anime.titulo_romaji || anime.titulo_english || "Sem Título";
-      
-      let colorStyle = "inherit";
-      let isToggled = "false";
-      let aId = String(anime.id_anilist || anime.id_mal || 0);
-      try {
-        const destacados = JSON.parse(localStorage.getItem("animesDestacados") || "[]");
-        if (destacados.includes(aId) || destacados.includes(Number(aId))) {
-           colorStyle = "#8a0303";
-           isToggled = "true";
-        }
-      } catch(e) {}
-      
+      // No dia em que vai ao ar, a hora; nos outros, o dia oficial (ex.: SEG)
+      let hora = anime.dia_transmissao ? (ABREV_DIAS[anime.dia_transmissao] || anime.dia_transmissao) : anime.hora_estreia;
+      if (dia.id === anime.dia_transmissao && anime.hora_estreia) hora = anime.hora_estreia;
+
+      const idLista = rastreador === "mal" ? anime.id_mal : anime.id_anilist;
+      const statusSalvo = String(dados.statusAnimes?.[rastreador]?.[idLista] || "").toLowerCase();
+      const status = STATUS_DO_ANIME[NOMES_DE_STATUS[statusSalvo] || statusSalvo];
+      const vistos = parseInt(dados.progressAnimes?.[rastreador]?.[idLista], 10) || 0;
+      const { total, lancados, completo } = episodiosDoAnime(original, extra);
+      const doOutroLado = total && lancados >= total ? total : `${lancados ?? "?"}/${total || "?"}`;
+
       const slot = document.createElement("div");
-      
-      // Lado Esquerdo: Badge de Horário/Dia + Título
-      let horaHtml = "";
-      if (anime.dia_transmissao || anime.hora_estreia) {
-        let textoBadge = anime.dia_transmissao ? (ABREV_DIAS[anime.dia_transmissao] || anime.dia_transmissao) : anime.hora_estreia;
-        
-        // Se está no mesmo dia, exibe a hora. Caso contrário, exibe o dia em que ele vai ao ar oficialmente (ex: SEG)
-        if (dia.id === anime.dia_transmissao && anime.hora_estreia) {
-          textoBadge = anime.hora_estreia;
-        }
-        
-        const idDestaque = idSeguro(aId);
-        horaHtml = `
-          <span class="badge-agenda badge-agenda-wrapper" style="display: inline-flex; margin-right: 8px;">
-            <sl-badge class="badge-dia" variant="neutral" style="cursor:pointer;" onclick="window.toggleAnimeColor(this, '${idDestaque}')">${escapeHtml(textoBadge)}</sl-badge>
-          </span>
-        `;
-      }
-      
-      let esquerdoHtml = `
-        <div style="display: flex; align-items: center; flex: 1; min-width: 0;">
-          ${horaHtml}
-          <span data-toggled="${isToggled}" style="font-weight: bold; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ${colorStyle};" title="${escapeHtml(titulo)}">
-            ${escapeHtml(titulo)}
-          </span>
-        </div>
-      `;
-      
-      // Lado Direito: Links MAL/AniList + Badge Streaming
-      let botoesHtml = "";
-      let estiloAtalho = "display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 4px; background-color: rgba(0,0,0,0.15); box-sizing: border-box;";
-      
-      if (idSeguro(anime.id_mal)) {
-        botoesHtml += `
-          <a href="https://myanimelist.net/anime/${anime.id_mal}" target="_blank" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'MAL')}" class="badge-agenda" style="${estiloAtalho}">
-            <img src="https://myanimelist.net/favicon.ico" width="14" height="14" style="display:block; border-radius:2px;">
-          </a>
-        `;
-      }
-      if (idSeguro(anime.id_anilist)) {
-        botoesHtml += `
-          <a href="https://anilist.co/anime/${anime.id_anilist}" target="_blank" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'AniList')}" class="badge-agenda" style="${estiloAtalho}">
-            <img src="https://anilist.co/img/icons/favicon-32x32.png" width="14" height="14" style="display:block; border-radius:2px;">
-          </a>
-        `;
-      }
-      if (botoesHtml !== "") {
-         botoesHtml = `<div style="display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; flex-shrink: 0;">${botoesHtml}</div>`;
-      }
-      
-      let badgeHtml = criarElementoBadgeStreamingHtml(anime);
-      
-      let direitoHtml = `<div style="display: flex; align-items: center; gap: 8px;">${botoesHtml}${badgeHtml}</div>`;
-      
-      const idChave = anime.id_anilist ? `ani_${anime.id_anilist}` : `mal_${anime.id_mal}`;
-      const indexRank = Array.isArray(arrayRanking) ? arrayRanking.indexOf(idChave) : -1;
-      const rankNum = indexRank >= 0 ? indexRank + 1 : "-";
-      const notaScore = notasPessoais[idChave] || "--";
-      
       slot.className = "slot-anime";
-      
-      slot.innerHTML = esquerdoHtml + direitoHtml;
-      
-      // Impede que o clique nos links (MAL/AniChart/Streaming) gire o card
-      setTimeout(() => {
-        const links = slot.querySelectorAll('a');
-        links.forEach(a => {
-          a.addEventListener('click', (e) => {
-            e.stopPropagation();
-          });
-        });
-      }, 0);
-      
-      containerSlots.appendChild(slot);
+      slot.innerHTML = `
+        <button type="button" class="anime-hora" title="${texto('webapp_highlight')}">${escapeHtml(hora || "")}</button>
+        <span class="anime-status" ${status ? `style="--cor-status: ${status.cor}" title="${texto(status.nome)}"` : ""}></span>
+        <span class="anime-titulo" title="${escapeHtml(titulo)}">${escapeHtml(titulo)}</span>
+        <span class="atalhos-rastreador">${linkRastreador("MAL", anime.id_mal)}${linkRastreador("AniList", anime.id_anilist)}</span>
+        <span class="anime-eps${completo ? " completo" : ""}">
+          <span class="vistos${lancados !== null && vistos < lancados ? " atrasado" : ""}" title="${texto('watched_episodes')}">${vistos}</span>
+          <span class="lancados" title="${texto('webapp_released_total')}">${doOutroLado}</span>
+        </span>
+        ${criarElementoBadgeStreamingHtml(anime)}`;
+      ligarDestaque(slot, "animesDestacados", idSeguro(anime.id_anilist || anime.id_mal));
+      linha.lastElementChild.appendChild(slot);
     });
-    
-    linha.appendChild(containerSlots);
     container.appendChild(linha);
   });
-  
-  if (!animesEncontrados) {
-    container.innerHTML = '<p>Você não agendou nenhum anime para esta temporada.</p>';
-  }
-  
-  if (typeof renderizarRankingDaTemporada === 'function') {
-    renderizarRankingDaTemporada(temporada, dados);
-  }
-  
-  if (typeof renderizarListaEstreias === 'function') {
-    renderizarListaEstreias(temporada, dados);
-  }
+
+  document.getElementById('lblTotalAgenda').innerText = quantidade ? texto('webapp_anime_count', quantidade) : "";
+  if (!quantidade) container.innerHTML = `<p class="painel-vazio">${texto('webapp_no_animes')}</p>`;
 }
 
 function renderizarRankingDaTemporada(temporada, dados) {
-  const rankingContainer = document.getElementById('rankingContainer');
-  if (!rankingContainer) return;
-  rankingContainer.innerHTML = '';
-  
-  const arrayRanking = Array.isArray(dados.rankingPorTemporada?.[temporada]) ? dados.rankingPorTemporada[temporada] : [];
-  const notasPessoais = dados.notasPessoais || {};
-  
-  // Reconstruir o dicionário de animes a partir do cronograma para ter acesso ao título e notas
-  const dicionarioAnimes = {};
-  if (dados.cronogramaSemanal && dados.cronogramaSemanal[temporada]) {
-    Object.values(dados.cronogramaSemanal[temporada]).forEach(listaDia => {
-      if (Array.isArray(listaDia)) {
-        listaDia.forEach(anime => {
-          const idChave = anime.id_anilist ? `ani_${anime.id_anilist}` : `mal_${anime.id_mal}`;
-          dicionarioAnimes[idChave] = anime;
-        });
-      }
-    });
-  }
-  
-  if (arrayRanking.length === 0) {
-    rankingContainer.innerHTML = '<p style="text-align: center; color: #888; font-style: italic; margin-top: 20px;">Nenhum ranking definido para esta temporada.</p>';
+  const container = document.getElementById('rankingContainer');
+  container.innerHTML = '';
+  const notas = dados.notasPessoais || {};
+  const animes = {};
+  DIAS_DA_AGENDA.forEach(dia => listaDoDia(dados, temporada, dia.id).forEach(anime => { animes[chaveDoAnime(anime)] = anime; }));
+
+  // Maior nota no topo; no empate, vale a ordem definida na extensão
+  const valor = id => { const n = parseFloat(notas[id]); return isNaN(n) ? -1 : n; };
+  const ordem = Array.isArray(dados.rankingPorTemporada?.[temporada]) ? dados.rankingPorTemporada[temporada] : [];
+  const lista = ordem.filter(id => animes[id]).sort((a, b) => valor(b) - valor(a));
+  if (!lista.length) {
+    container.innerHTML = `<p class="painel-vazio">${texto('webapp_no_ranking')}</p>`;
     return;
   }
-  
-  const arrayRankingOriginal = [...arrayRanking];
-  arrayRanking.sort((idA, idB) => {
-    const notaA = notasPessoais[idA] !== undefined && notasPessoais[idA] !== "" ? parseFloat(notasPessoais[idA]) : -1;
-    const notaB = notasPessoais[idB] !== undefined && notasPessoais[idB] !== "" ? parseFloat(notasPessoais[idB]) : -1;
-    
-    if (notaA !== notaB) {
-      return notaB - notaA; // Maior nota fica no topo
-    }
-    return arrayRankingOriginal.indexOf(idA) - arrayRankingOriginal.indexOf(idB);
-  });
-  
-  arrayRanking.forEach((idChave, index) => {
-    const anime = dicionarioAnimes[idChave];
-    if (!anime) return;
-    
-    const rankNum = index + 1;
-    const notaSua = notasPessoais[idChave] || '--';
-    
-    const rankSlot = document.createElement("div");
-    rankSlot.style.display = "flex";
-    rankSlot.style.alignItems = "center";
-    rankSlot.style.justifyContent = "space-between";
-    rankSlot.style.padding = "10px 14px";
-    rankSlot.style.border = "1px solid rgba(255, 255, 255, 0.05)";
-    rankSlot.style.borderRadius = "6px";
-    
-    let rankBg = "rgba(0, 0, 0, 0.25)";
-    if (notaSua !== '--') {
-      const notaNum = parseFloat(notaSua);
-      if (notaNum >= 9) rankBg = "linear-gradient(90deg, rgba(0, 50, 0, 0.7) 0%, rgba(0, 0, 0, 0.25) 100%)";
-      else if (notaNum >= 8) rankBg = "linear-gradient(90deg, rgba(30, 70, 30, 0.7) 0%, rgba(0, 0, 0, 0.25) 100%)";
-      else if (notaNum >= 7) rankBg = "linear-gradient(90deg, rgba(80, 70, 0, 0.7) 0%, rgba(0, 0, 0, 0.25) 100%)";
-      else if (notaNum >= 6) rankBg = "linear-gradient(90deg, rgba(90, 45, 0, 0.7) 0%, rgba(0, 0, 0, 0.25) 100%)";
-      else rankBg = "linear-gradient(90deg, rgba(70, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.25) 100%)";
-    }
-    rankSlot.style.background = rankBg;
-    
-    let iconCor = "#888";
-    if (rankNum === 1) iconCor = "#ffd700";
-    else if (rankNum === 2) iconCor = "#c0c0c0";
-    else if (rankNum === 3) iconCor = "#cd7f32";
-    
-    const notaAL = anime.score_anilist ? anime.score_anilist + "%" : "N/A";
-    const notaMAL = anime.score_mal ? Number(anime.score_mal).toFixed(2) : "N/A";
-    
-    const estiloBadgeBase = "display: inline-flex; align-items: center; justify-content: center; padding: 2px 5px; border-radius: 4px; font-size: 11px; font-weight: bold; gap: 4px; min-width: 42px; font-variant-numeric: tabular-nums;";
-    
-    const badgeMAL = `
-      <a href="${idSeguro(anime.id_mal) ? 'https://myanimelist.net/anime/' + anime.id_mal : '#'}" target="_blank" style="${estiloBadgeBase} background-color: #2e51a2; color: #fff; border: 1px solid #1c336b; text-decoration: none; cursor: pointer;" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'MyAnimeList')}">
-        <img src="https://myanimelist.net/favicon.ico" width="12" height="12" style="border-radius: 2px;">
-        ${notaMAL}
-      </a>
-    `;
-    
-    const badgeAL = `
-      <a href="${idSeguro(anime.id_anilist) ? 'https://anilist.co/anime/' + anime.id_anilist : '#'}" target="_blank" style="${estiloBadgeBase} background-color: #1a1a24; color: #fff; border: 1px solid #333; text-decoration: none; cursor: pointer;" title="${(globalThis.I18n.t('tooltip_open_with') || 'Abrir {0}').replace('{0}', 'AniList')}">
-        <img src="https://anilist.co/img/icons/favicon-32x32.png" width="12" height="12" style="border-radius: 2px;">
-        ${escapeHtml(notaAL)}
-      </a>
-    `;
-    
-    const badgeNota = `
-      <div style="${estiloBadgeBase} background-color: rgba(255, 193, 7, 0.15); color: #ffc107; border: 1px solid rgba(255,193,7,0.3); min-width: 35px;" title="Sua Nota">
-        <sl-icon name="star-fill"></sl-icon> ${escapeHtml(notaSua)}
+
+  lista.forEach((id, i) => {
+    const anime = animes[id];
+    const nota = valor(id);
+    const externa = (site, idSite, pontos) => idSeguro(idSite) && pontos !== null
+      ? linkRastreador(site, idSite).replace(' class="link-rastreador"', '').replace('</a>', `${pontos}</a>`) : "";
+    const mal = parseFloat(anime.score_mal), al = parseFloat(anime.score_anilist);
+
+    const item = document.createElement("div");
+    item.className = "rank-item";
+    if (nota > 0) item.dataset.faixa = nota >= 6 ? Math.min(9, Math.floor(nota)) : "baixa";
+    item.innerHTML = `
+      <span class="rank-pos">${i + 1}</span>
+      <div class="rank-info">
+        <div class="rank-titulo">${escapeHtml(tituloDoAnime(anime))}</div>
+        <div class="rank-externas">${externa("MAL", anime.id_mal, mal > 0 ? mal.toFixed(2) : null)}${externa("AniList", anime.id_anilist, al > 0 ? `${al}%` : null)}</div>
       </div>
-    `;
-    
-    rankSlot.innerHTML = `
-      <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; padding-right: 10px;">
-        <span style="font-weight: 900; font-size: 18px; min-width: 28px; text-align: center; color: ${iconCor};">#${rankNum}</span>
-        <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e8e8e8;" title="${escapeHtml(anime.titulo)}">${escapeHtml(anime.titulo)}</span>
-      </div>
-      <div style="display: flex; align-items: center; gap: 6px;">
-        <div class="ranking-external-scores" style="display: flex; gap: 6px;">
-          ${badgeMAL}
-          ${badgeAL}
-        </div>
-        ${badgeNota}
-      </div>
-    `;
-    
-    rankingContainer.appendChild(rankSlot);
+      <span class="rank-nota" title="${texto('spreadsheet_col_my_score')}">${nota >= 0 ? escapeHtml(notas[id]) : "–"}</span>`;
+    container.appendChild(item);
   });
 }
-
-
-// Lógica para o botão de ocultar notas no mobile
-document.addEventListener('DOMContentLoaded', () => {
-  const btnToggleScores = document.getElementById('btnToggleRankingScoresMobile');
-  if (btnToggleScores) {
-    let scoresHidden = false;
-    btnToggleScores.addEventListener('click', () => {
-      scoresHidden = !scoresHidden;
-      btnToggleScores.name = scoresHidden ? 'eye-slash' : 'eye';
-      btnToggleScores.style.color = scoresHidden ? '#555' : '#a4b1cd';
-      
-      const rankingContainer = document.getElementById('rankingContainer');
-      if (rankingContainer) {
-        if (scoresHidden) {
-          rankingContainer.classList.add('hide-external');
-        } else {
-          rankingContainer.classList.remove('hide-external');
-        }
-      }
-    });
-  }
-});
-
-window.toggleAnimeColor = function(el, animeId) {
-  let destacados = [];
-  try {
-    destacados = JSON.parse(localStorage.getItem("animesDestacados") || "[]");
-  } catch(e) {}
-  
-  const spanTitulo = el.parentElement.nextElementSibling;
-  
-  if (spanTitulo.dataset.toggled === 'true') {
-    spanTitulo.style.color = 'inherit';
-    spanTitulo.dataset.toggled = 'false';
-    destacados = destacados.filter(id => id !== animeId);
-  } else {
-    spanTitulo.style.color = '#8a0303';
-    spanTitulo.dataset.toggled = 'true';
-    if (!destacados.includes(animeId)) destacados.push(animeId);
-  }
-  
-  localStorage.setItem("animesDestacados", JSON.stringify(destacados));
-};
 
 function renderizarListaEstreias(temporada, dados) {
-  const container = document.getElementById('premiereContainer');
-  if (!container) return;
-  container.innerHTML = '';
-  
-  if (!dados.cronogramaSemanal || !dados.cronogramaSemanal[temporada]) return;
-  
-  const todosAnimes = [];
-  Object.values(dados.cronogramaSemanal[temporada]).forEach(listaDia => {
-    if (Array.isArray(listaDia)) {
-      listaDia.forEach(anime => {
-        if (anime.data_estreia && !anime.isManual) {
-          todosAnimes.push(anime);
-        }
-      });
-    }
-  });
-  
-  if (todosAnimes.length === 0) return;
-  
-  // Sort
-  todosAnimes.sort((a, b) => {
-    const parseDate = (dateStr) => {
-      if (!dateStr) return 0;
-      const parts = dateStr.split('/');
-      if (parts.length === 3) {
-        return new Date(parts[2], parts[1] - 1, parts[0]).getTime();
-      }
-      return 0;
-    };
-    const tA = parseDate(a.data_estreia);
-    const tB = parseDate(b.data_estreia);
-    if (tA !== tB) return tA - tB;
-    
-    // Sort by time if date is the same
-    const parseTime = (timeStr) => {
-      if (!timeStr) return 0;
-      const parts = timeStr.split(':');
-      if (parts.length >= 2) return parseInt(parts[0]) * 60 + parseInt(parts[1]);
-      return 0;
-    };
-    return parseTime(a.hora_estreia) - parseTime(b.hora_estreia);
-  });
-  
-  const tituloSecao = document.createElement('h2');
-  tituloSecao.innerText = "🗓️ " + (globalThis.I18n.t("webapp_premiere") || "Próximas Estreias");
-  tituloSecao.style.textAlign = 'center';
-  tituloSecao.style.marginTop = '25px';
-  tituloSecao.style.marginBottom = '20px';
-  tituloSecao.style.fontSize = '22px';
-  tituloSecao.style.fontWeight = 'bold';
-  tituloSecao.style.color = 'var(--sl-color-neutral-900)';
-  container.appendChild(tituloSecao);
-  
-  const lista = document.createElement('div');
-  lista.style.display = 'grid';
-  lista.style.gridTemplateColumns = 'repeat(auto-fill, minmax(280px, 1fr))';
-  lista.style.gap = '15px';
-  
-  // Group by date
-  const agrupados = {};
-  todosAnimes.forEach(anime => {
-    const dataText = anime.data_estreia.substring(0, 5);
-    if (!agrupados[dataText]) agrupados[dataText] = [];
-    agrupados[dataText].push(anime);
-  });
-  
-  const today = new Date();
-  const todayStr = String(today.getDate()).padStart(2, '0') + '/' + String(today.getMonth() + 1).padStart(2, '0');
-  
-  Object.keys(agrupados).forEach(data => {
-    const groupDiv = document.createElement('div');
-    groupDiv.style.display = 'flex';
-    groupDiv.style.flexDirection = 'column';
-    groupDiv.style.borderRadius = '10px';
-    groupDiv.style.overflow = 'hidden';
-    groupDiv.style.boxShadow = '0 4px 6px rgba(0, 0, 0, 0.1)';
-    groupDiv.style.border = '1px solid rgba(255,255,255,0.05)';
-    groupDiv.style.backgroundColor = 'rgba(0,0,0,0.2)';
-    
-    const header = document.createElement('div');
-    if (data === todayStr) {
-      header.style.backgroundColor = '#e53e3e'; // Different color for today
-      header.style.color = '#fff';
-      header.innerHTML = `<sl-icon name="calendar-date"></sl-icon> ${(globalThis.I18n.t("webapp_today") || "{0} (Hoje)").replace("{0}", escapeHtml(data))}`;
-    } else {
-      header.style.backgroundColor = 'var(--cor-agenda-1, #4c6ef5)';
-      header.style.color = 'var(--text-agenda-1, #fff)';
-      header.innerHTML = `<sl-icon name="calendar-event"></sl-icon> ${escapeHtml(data)}`;
-    }
-    header.style.padding = '10px 15px';
-    header.style.fontWeight = 'bold';
-    header.style.fontSize = '16px';
-    header.style.display = 'flex';
-    header.style.alignItems = 'center';
-    header.style.gap = '8px';
-    groupDiv.appendChild(header);
-    
-    const itemsContainer = document.createElement('div');
-    itemsContainer.style.padding = '10px';
-    itemsContainer.style.display = 'flex';
-    itemsContainer.style.flexDirection = 'column';
-    itemsContainer.style.gap = '8px';
-    
-    agrupados[data].forEach(anime => {
-      const horaText = anime.hora_estreia ? `${anime.hora_estreia}` : '--:--';
-      const nome = anime.titulo || anime.titulo_romaji || anime.titulo_english || "Sem Título";
-      
-      let colorStyle = "inherit";
-      let isToggled = "false";
-      let aId = String(anime.id_anilist || anime.id_mal || 0);
-      try {
-        const destacados = JSON.parse(localStorage.getItem("estreiasDestacadas") || "[]");
-        if (destacados.includes(aId) || destacados.includes(Number(aId))) {
-           colorStyle = "#8a0303";
-           isToggled = "true";
-        }
-      } catch(e) {}
-      
-      const item = document.createElement('div');
-      item.style.display = 'flex';
-      item.style.alignItems = 'center';
-      item.style.gap = '10px';
-      item.style.padding = '8px 12px';
-      item.style.backgroundColor = 'var(--sl-color-neutral-0)';
-      item.style.borderRadius = '6px';
-      item.style.transition = 'transform 0.2s ease, box-shadow 0.2s ease';
-      item.style.cursor = 'default';
-      
-      item.onmouseenter = () => {
-        item.style.transform = 'translateY(-2px)';
-        item.style.boxShadow = '0 4px 8px rgba(0,0,0,0.15)';
-      };
-      item.onmouseleave = () => {
-        item.style.transform = 'none';
-        item.style.boxShadow = 'none';
-      };
-      
-      item.innerHTML = `
-        <span style="font-weight: bold; color: var(--cor-agenda-1, #4c6ef5); min-width: 45px; font-size: 14px; cursor: pointer;" onclick="window.togglePremiereColor(this, '${idSeguro(aId)}')">${escapeHtml(horaText)}</span>
-        <span data-toggled="${isToggled}" style="flex: 1; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ${colorStyle};" title="${escapeHtml(nome)}">
-          ${escapeHtml(nome)}
-        </span>
-      `;
-      itemsContainer.appendChild(item);
-    });
-    
-    groupDiv.appendChild(itemsContainer);
-    lista.appendChild(groupDiv);
-  });
-  
-  container.appendChild(lista);
-}
+  const minutos = hora => { const [h, m] = String(hora || "").split(':').map(Number); return (h * 60 + m) || 0; };
+  const dia = data => { const [d, m, a] = String(data).split('/').map(Number); return new Date(a, m - 1, d).getTime() || 0; };
+  const animes = DIAS_DA_AGENDA.flatMap(d => listaDoDia(dados, temporada, d.id))
+    .filter(anime => anime.data_estreia && !anime.isManual)
+    .sort((a, b) => (dia(a.data_estreia) - dia(b.data_estreia)) || (minutos(a.hora_estreia) - minutos(b.hora_estreia)));
 
-window.togglePremiereColor = function(el, animeId) {
-  let destacados = [];
-  try {
-    destacados = JSON.parse(localStorage.getItem("estreiasDestacadas") || "[]");
-  } catch(e) {}
-  
-  const spanTitulo = el.nextElementSibling;
-  
-  if (spanTitulo.dataset.toggled === 'true') {
-    spanTitulo.style.color = 'inherit';
-    spanTitulo.dataset.toggled = 'false';
-    destacados = destacados.filter(id => id !== animeId);
-  } else {
-    spanTitulo.style.color = '#8a0303';
-    spanTitulo.dataset.toggled = 'true';
-    if (!destacados.includes(animeId)) destacados.push(animeId);
-  }
-  
-  localStorage.setItem("estreiasDestacadas", JSON.stringify(destacados));
-};
+  document.getElementById('premiereContainer').hidden = !animes.length;
+  const lista = document.getElementById('listaEstreias');
+  lista.innerHTML = '';
+
+  const hoje = new Date().setHours(0, 0, 0, 0);
+  const grupos = new Map();
+  animes.forEach(anime => {
+    const data = String(anime.data_estreia);
+    if (!grupos.has(data)) {
+      const ehHoje = dia(data) === hoje;
+      const grupo = document.createElement('div');
+      grupo.className = `estreia-dia${ehHoje ? " hoje" : ""}`;
+      grupo.innerHTML = `<div class="estreia-data">${escapeHtml(data.substring(0, 5))}${ehHoje ? `<span class="selo-hoje">${texto('webapp_today_short')}</span>` : ""}</div>`;
+      grupos.set(data, grupo);
+      lista.appendChild(grupo);
+    }
+    const titulo = tituloDoAnime(anime);
+    const item = document.createElement('div');
+    item.className = 'estreia-item';
+    item.innerHTML = `
+      <button type="button" class="anime-hora" title="${texto('webapp_highlight')}">${escapeHtml(anime.hora_estreia || "--:--")}</button>
+      <span class="anime-titulo" title="${escapeHtml(titulo)}">${escapeHtml(titulo)}</span>`;
+    ligarDestaque(item, "estreiasDestacadas", idSeguro(anime.id_anilist || anime.id_mal));
+    grupos.get(data).appendChild(item);
+  });
+}
 
 // ==========================================
 // MOTOR DA PLANILHA AVANÇADA (EXCEL-LIKE)
@@ -1131,76 +695,41 @@ function obterParametroUrl(nome) {
 }
 
 function alternarAba(abaId) {
-  const tabAgenda = document.getElementById("tabBtnAgenda");
-  const tabRankings = document.getElementById("tabBtnRankings");
-  const viewAgenda = document.getElementById("viewAgenda");
-  const viewRankings = document.getElementById("viewRankings");
+  // Num link de outra pessoa só existe a planilha
+  const planilha = abaId === "rankings" || linkDeOutraPessoa();
+  atualizarAcesso();
+  [["tabBtnAgenda", !planilha], ["tabBtnRankings", planilha]].forEach(([id, ativa]) => {
+    const aba = document.getElementById(id);
+    aba.classList.toggle("ativa", ativa);
+    if (ativa) aba.setAttribute("aria-current", "page"); else aba.removeAttribute("aria-current");
+  });
+  document.getElementById("viewAgenda").hidden = planilha;
+  document.getElementById("viewRankings").style.display = planilha ? "block" : "none";
+  if (!planilha) return;
 
-  if (abaId === "rankings") {
-    if (tabAgenda) tabAgenda.variant = "default";
-    if (tabRankings) tabRankings.variant = "primary";
-    if (viewAgenda) viewAgenda.style.display = "none";
-    if (viewRankings) viewRankings.style.display = "block";
-
-    const idUrl = obterParametroUrl("id") || obterParametroUrl("driveId");
-    if (idUrl) {
-      carregarPlanilhaRanking(idUrl);
-    } else if (!rankingGlobalData) {
-      const ultimoId = localStorage.getItem('ultimo_ranking_id');
-      if (ultimoId) {
-        carregarPlanilhaRanking(ultimoId);
-      } else {
-        const promptEl = document.getElementById("spreadsheetInputPrompt");
-        const loadingEl = document.getElementById("spreadsheetLoading");
-        const contentEl = document.getElementById("spreadsheetContent");
-        if (promptEl) promptEl.style.display = "block";
-        if (loadingEl) loadingEl.style.display = "none";
-        if (contentEl) contentEl.style.display = "none";
-      }
-    }
-  } else {
-    if (tabAgenda) tabAgenda.variant = "primary";
-    if (tabRankings) tabRankings.variant = "default";
-    if (viewAgenda) viewAgenda.style.display = "block";
-    if (viewRankings) viewRankings.style.display = "none";
+  const id = idDoLink() || (!rankingGlobalData && (idDoMeuRanking() || localStorage.getItem('ultimo_ranking_id')));
+  if (id) {
+    carregarPlanilhaRanking(id);
+  } else if (!rankingGlobalData) {
+    document.getElementById("spreadsheetInputPrompt").style.display = "block";
+    document.getElementById("spreadsheetLoading").style.display = "none";
+    document.getElementById("spreadsheetContent").style.display = "none";
   }
 }
 
-function inicializarAbasENavegacao() {
-  const tabAgenda = document.getElementById("tabBtnAgenda");
-  const tabRankings = document.getElementById("tabBtnRankings");
-
-  if (tabAgenda) {
-    tabAgenda.addEventListener("click", () => {
-      alternarAba("agenda");
-      window.location.hash = "#/agenda";
-    });
-  }
-
-  if (tabRankings) {
-    tabRankings.addEventListener("click", () => {
-      alternarAba("rankings");
-      const idUrl = obterParametroUrl("id") || obterParametroUrl("driveId") || localStorage.getItem('ultimo_ranking_id') || "";
-      window.location.hash = idUrl ? `#/rankings?id=${idUrl}` : `#/rankings`;
-    });
-  }
-
-  const idUrl = obterParametroUrl("id") || obterParametroUrl("driveId");
+function abaDoEndereco() {
   const hash = window.location.hash || "";
-  if (idUrl || hash.startsWith("#/rankings")) {
-    alternarAba("rankings");
-  }
+  alternarAba(hash.startsWith("#/agenda") || !(idDoLink() || hash.startsWith("#/rankings")) ? "agenda" : "rankings");
+}
 
-  window.addEventListener("hashchange", () => {
-    const h = window.location.hash || "";
-    if (h.startsWith("#/rankings")) {
-      alternarAba("rankings");
-    } else if (h.startsWith("#/agenda")) {
-      alternarAba("agenda");
-    }
+function inicializarAbasENavegacao() {
+  document.getElementById("tabBtnAgenda").addEventListener("click", () => { window.location.hash = "#/agenda"; });
+  document.getElementById("tabBtnRankings").addEventListener("click", () => {
+    window.location.hash = idDoMeuRanking() ? `#/rankings?id=${encodeURIComponent(idDoMeuRanking())}` : "#/rankings";
   });
-
+  window.addEventListener("hashchange", abaDoEndereco);
   configurarEventosPlanilha();
+  abaDoEndereco();
 }
 
 async function carregarPlanilhaRanking(fileId) {

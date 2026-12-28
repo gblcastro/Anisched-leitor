@@ -1,7 +1,8 @@
-const CACHE_NAME = 'anisched-leitor-v2';
+const CACHE_NAME = 'anisched-leitor-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
+  './agenda.css',
   './app.js',
   './theme-web.js',
   './i18n-web.js',

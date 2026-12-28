@@ -3,8 +3,8 @@
   "short_name": "AniSched",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#121212",
-  "theme_color": "#121212",
+  "background_color": "#20262b",
+  "theme_color": "#2a3137",
   "description": "Leitor Mobile para AniSched",
   "icons": [
     {
