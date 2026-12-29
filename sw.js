@@ -1,4 +1,4 @@
-const CACHE_NAME = 'anisched-leitor-v3';
+const CACHE_NAME = 'anisched-leitor-v4';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -6,7 +6,9 @@ const ASSETS_TO_CACHE = [
   './app.js',
   './theme-web.js',
   './i18n-web.js',
-  './icon.png'
+  './icon.png',
+  './icon-48.png',
+  './icon-maskable.png'
 ];
 
 self.addEventListener('install', event => {
